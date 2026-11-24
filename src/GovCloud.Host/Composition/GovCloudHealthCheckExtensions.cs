@@ -8,16 +8,16 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace GovCloud.Host;
 
 /// <summary>
-/// Liveness and readiness for the host process.
-/// Stage 1 does not connect to PostgreSQL or the queue. <see cref="HealthCheckTags.Database"/>
-/// and <see cref="HealthCheckTags.Queue"/> are reserved for stage 2. Remove
-/// <see cref="HealthCheckNames.Dependencies"/> when those checks are registered;
-/// the aggregate status is the worst result, so the placeholder does not hide a later failure.
+/// Liveness is the host process only.
+/// Readiness is PostgreSQL (<see cref="HealthCheckTags.Database"/>) and RabbitMQ (<see cref="HealthCheckTags.Queue"/>).
+/// Either dependency missing or down keeps <c>/health/ready</c> Unhealthy.
 /// </summary>
 internal static class GovCloudHealthCheckExtensions
 {
     internal const string LivePath = "/health/live";
     internal const string ReadyPath = "/health/ready";
+
+    private static readonly TimeSpan DependencyCheckTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -30,10 +30,16 @@ internal static class GovCloudHealthCheckExtensions
                 HealthCheckNames.Process,
                 () => HealthCheckResult.Healthy("فرآیند میزبان در حال اجرا است."),
                 tags: [HealthCheckTags.Live])
-            .AddCheck(
-                HealthCheckNames.Dependencies,
-                () => HealthCheckResult.Healthy(HealthCheckTags.DeferredReadyDescription),
-                tags: [HealthCheckTags.Ready]);
+            .AddCheck<PostgresReadinessCheck>(
+                HealthCheckNames.Postgres,
+                failureStatus: HealthStatus.Unhealthy,
+                tags: [HealthCheckTags.Ready, HealthCheckTags.Database],
+                timeout: DependencyCheckTimeout)
+            .AddCheck<RabbitMqReadinessCheck>(
+                HealthCheckNames.RabbitMq,
+                failureStatus: HealthStatus.Unhealthy,
+                tags: [HealthCheckTags.Ready, HealthCheckTags.Queue],
+                timeout: DependencyCheckTimeout);
 
         return services;
     }
@@ -82,21 +88,18 @@ internal static class HealthCheckTags
     internal const string Live = "live";
     internal const string Ready = "ready";
 
-    /// <summary>Reserved for the PostgreSQL check in stage 2. Not registered in stage 1.</summary>
+    /// <summary>PostgreSQL readiness check.</summary>
     internal const string Database = "db";
 
-    /// <summary>Reserved for the queue check in stage 2. Not registered in stage 1.</summary>
+    /// <summary>Queue readiness check.</summary>
     internal const string Queue = "queue";
-
-    internal const string DeferredReadyDescription =
-        "بررسی‌های برچسب " + Database + " و " + Queue
-        + " در مرحله ۲ ثبت می‌شوند. تا آن زمان آمادگی بدون پایگاه داده و صف سبز است.";
 }
 
 internal static class HealthCheckNames
 {
     internal const string Process = "process";
-    internal const string Dependencies = "dependencies";
+    internal const string Postgres = "postgres";
+    internal const string RabbitMq = "rabbitmq";
 }
 
 internal sealed record HealthCheckDocument(

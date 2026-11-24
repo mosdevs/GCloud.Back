@@ -4,8 +4,11 @@
   SEC-12 (plan.md stage 2): PostgreSQL must not publish host ports in pseudo-ops Compose.
 
 .DESCRIPTION
-  Fails if the postgres service in compose.yaml defines any host port mapping,
-  and (when the stack is running) if the postgres container has published ports.
+  Fails if the postgres service in compose.yaml defines any host port mapping.
+  The rendered file is always the base compose.yaml. compose.loopback-db.yaml is not an input.
+  When the gcloud-dev postgres container is running, a publish on 0.0.0.0 or any
+  address other than 127.0.0.1 fails. Loopback-only means the Development overlay
+  is active; that is not a public bind. Pseudo-ops is up.ps1 -NoLoopbackDatabase.
   RabbitMQ loopback bindings are intentionally out of scope for this check.
 
 .EXIT CODES
@@ -58,22 +61,48 @@ try {
         exit 0
     }
 
+    $loopbackOverlay = $false
     foreach ($name in $containers) {
-        $portOut = docker port $name 2>&1
-        if ($LASTEXITCODE -eq 0 -and ($portOut | Measure-Object -Line).Lines -gt 0) {
-            Fail "SEC-12 violation: container '$name' publishes host ports: $portOut"
-        }
-
         $bindings = docker inspect $name --format '{{json .HostConfig.PortBindings}}' 2>&1
         if ($LASTEXITCODE -ne 0) {
             Fail "docker inspect failed for $name : $bindings"
         }
-        if ($bindings -and $bindings -ne '{}' -and $bindings -ne 'null') {
-            Fail "SEC-12 violation: $name HostConfig.PortBindings = $bindings"
+
+        if (-not $bindings -or $bindings -eq '{}' -or $bindings -eq 'null') {
+            continue
         }
+
+        $parsed = $bindings | ConvertFrom-Json
+        $public = @()
+        foreach ($property in $parsed.PSObject.Properties) {
+            foreach ($binding in @($property.Value)) {
+                if ($null -eq $binding) {
+                    continue
+                }
+
+                $hostIp = [string]$binding.HostIp
+                if ($hostIp -ne '127.0.0.1') {
+                    $public += "$($property.Name)->${hostIp}:$($binding.HostPort)"
+                }
+            }
+        }
+
+        if ($public.Count -gt 0) {
+            Fail "SEC-12 violation: container '$name' publishes non-loopback ports: $($public -join ', '). Bindings: $bindings"
+        }
+
+        $loopbackOverlay = $true
+        Write-Host "Note: $name publishes 127.0.0.1 only (Development overlay compose.loopback-db.yaml)."
     }
 
-    Write-Host 'OK: postgres has no host port mappings (SEC-12).'
+    if ($loopbackOverlay) {
+        Write-Host 'OK: base compose.yaml has no postgres ports. Running container is loopback-only, not a public bind.'
+        Write-Host 'Pseudo-ops check: .\up.ps1 -NoLoopbackDatabase  (compose.yaml without the overlay).'
+    }
+    else {
+        Write-Host 'OK: postgres has no host port mappings (SEC-12).'
+    }
+
     exit 0
 }
 finally {

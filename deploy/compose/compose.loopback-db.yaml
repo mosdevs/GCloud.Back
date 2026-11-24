@@ -1,0 +1,21 @@
+# Development-only overlay for GovCloud.Host running on the developer machine (dotnet run).
+# Not part of pseudo-ops. Do not use this file for SEC-12 verification.
+#
+# Base compose.yaml keeps postgres on the internal network with no host ports.
+# This overlay publishes PostgreSQL on loopback only and attaches the service to
+# the non-internal "loopback" network so Docker actually binds that port.
+# RabbitMQ is already on 127.0.0.1:5672 in compose.yaml.
+#
+# Usage (also the default of up.ps1):
+#   docker compose -f compose.yaml -f compose.loopback-db.yaml up -d
+#
+# Pseudo-ops / SEC-12, no host database port:
+#   docker compose -f compose.yaml up -d
+#   ../verify-sec12.ps1   # reads compose.yaml only
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    networks:
+      - loopback

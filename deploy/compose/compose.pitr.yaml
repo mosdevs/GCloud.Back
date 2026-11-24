@@ -1,0 +1,59 @@
+# Pseudo-ops PostgreSQL for WAL archiving practice (DB-01). Not the daily dev database.
+#
+# Daily compose.yaml leaves archive_mode off (lighter WAL). This file is separate:
+# wal_level=replica, archive_mode=on, archive_command copies segments to a volume.
+# No host port is published. Dump and inspect with docker compose exec.
+# Do not merge this file with compose.yaml (same service name, different data).
+#
+#   docker compose -f deploy/compose/compose.pitr.yaml up -d
+#   docker compose -f deploy/compose/compose.pitr.yaml down
+#
+# Credentials: deploy/compose/.env.example, overridden by deploy/compose/.env when present.
+# Volumes are gcloud_pitr_* so this stack does not touch gcloud_dev_postgres_data.
+
+name: gcloud-pitr
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    restart: unless-stopped
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        install -d -o postgres -g postgres -m 700 /var/lib/postgresql/wal_archive
+        exec docker-entrypoint.sh postgres \
+          -c wal_level=replica \
+          -c archive_mode=on \
+          -c archive_timeout=60s \
+          -c max_wal_senders=10 \
+          -c archive_command='test ! -f /var/lib/postgresql/wal_archive/%f && cp %p /var/lib/postgresql/wal_archive/%f'
+    volumes:
+      - pitr_postgres_data:/var/lib/postgresql/data
+      - pitr_wal_archive:/var/lib/postgresql/wal_archive
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+networks:
+  data:
+    name: gcloud_pitr_data
+    driver: bridge
+    internal: true
+
+volumes:
+  pitr_postgres_data:
+    name: gcloud_pitr_postgres_data
+  pitr_wal_archive:
+    name: gcloud_pitr_wal_archive

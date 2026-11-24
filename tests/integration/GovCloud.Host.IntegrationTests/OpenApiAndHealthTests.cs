@@ -32,27 +32,29 @@ public sealed class OpenApiAndHealthTests(GovCloudApiFactory factory)
     }
 
     [Fact]
-    public async Task Ready_is_green_without_database_or_queue()
+    public async Task Ready_is_unhealthy_when_connection_strings_are_missing()
     {
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/health/ready");
         var body = await response.Content.ReadAsStringAsync();
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
 
         using var document = JsonDocument.Parse(body);
-        Assert.Equal("Healthy", document.RootElement.GetProperty("status").GetString());
+        Assert.Equal("Unhealthy", document.RootElement.GetProperty("status").GetString());
 
-        var check = Assert.Single(document.RootElement.GetProperty("checks").EnumerateArray());
-        Assert.Equal("dependencies", check.GetProperty("name").GetString());
-        Assert.Equal("Healthy", check.GetProperty("status").GetString());
-        Assert.Equal(["ready"], ReadTags(check));
+        var checks = document.RootElement.GetProperty("checks").EnumerateArray().ToArray();
+        var postgres = Assert.Single(checks, check => check.GetProperty("name").GetString() == "postgres");
+        var rabbit = Assert.Single(checks, check => check.GetProperty("name").GetString() == "rabbitmq");
 
-        var description = check.GetProperty("description").GetString();
-        Assert.Contains("db", description, StringComparison.Ordinal);
-        Assert.Contains("queue", description, StringComparison.Ordinal);
-        Assert.Contains("مرحله ۲", description, StringComparison.Ordinal);
+        Assert.Equal("Unhealthy", postgres.GetProperty("status").GetString());
+        Assert.Equal("رشته اتصال پایگاه داده تنظیم نشده است.", postgres.GetProperty("description").GetString());
+        Assert.Equal(["ready", "db"], ReadTags(postgres));
+
+        Assert.Equal("Unhealthy", rabbit.GetProperty("status").GetString());
+        Assert.Equal("رشته اتصال صف تنظیم نشده است.", rabbit.GetProperty("description").GetString());
+        Assert.Equal(["ready", "queue"], ReadTags(rabbit));
         AssertNoInternalLeak(body);
     }
 
@@ -101,16 +103,85 @@ public sealed class OpenApiAndHealthTests(GovCloudApiFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    private static string[] ReadTags(JsonElement check)
-    {
-        return check.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
-    }
-
     private static void AssertNoInternalLeak(string body)
     {
         Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
         Assert.DoesNotContain("stackTrace", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Npgsql", body, StringComparison.Ordinal);
         Assert.DoesNotContain("password", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("amqp://", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Host=", body, StringComparison.Ordinal);
+    }
+
+    private static string[] ReadTags(JsonElement check)
+    {
+        return check.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
+    }
+}
+
+public sealed class ReadyWhenDependenciesHealthyTests(HealthyDependenciesFactory factory)
+    : IClassFixture<HealthyDependenciesFactory>
+{
+    [Fact]
+    public async Task Ready_is_green_when_postgres_and_rabbitmq_report_healthy()
+    {
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal("Healthy", document.RootElement.GetProperty("status").GetString());
+
+        var checks = document.RootElement.GetProperty("checks").EnumerateArray().ToArray();
+        var postgres = Assert.Single(checks, check => check.GetProperty("name").GetString() == "postgres");
+        var rabbit = Assert.Single(checks, check => check.GetProperty("name").GetString() == "rabbitmq");
+        Assert.Equal("Healthy", postgres.GetProperty("status").GetString());
+        Assert.Equal("Healthy", rabbit.GetProperty("status").GetString());
+        Assert.Equal(["ready", "db"], ReadTags(postgres));
+        Assert.Equal(["ready", "queue"], ReadTags(rabbit));
+        Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("password", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string[] ReadTags(JsonElement check)
+    {
+        return check.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
+    }
+}
+
+public sealed class ReadyWhenDependenciesUnreachableTests(UnreachableDependenciesFactory factory)
+    : IClassFixture<UnreachableDependenciesFactory>
+{
+    [Fact]
+    public async Task Ready_does_not_leak_connection_failures()
+    {
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal("Unhealthy", document.RootElement.GetProperty("status").GetString());
+
+        var checks = document.RootElement.GetProperty("checks").EnumerateArray().ToArray();
+        var postgres = Assert.Single(checks, check => check.GetProperty("name").GetString() == "postgres");
+        var rabbit = Assert.Single(checks, check => check.GetProperty("name").GetString() == "rabbitmq");
+        Assert.Equal("Unhealthy", postgres.GetProperty("status").GetString());
+        Assert.Equal("اتصال به پایگاه داده PostgreSQL برقرار نشد.", postgres.GetProperty("description").GetString());
+        Assert.Equal("Unhealthy", rabbit.GetProperty("status").GetString());
+        Assert.Equal("اتصال به صف RabbitMQ برقرار نشد.", rabbit.GetProperty("description").GetString());
+
+        Assert.DoesNotContain(UnreachableDependenciesFactory.SentinelSecret, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("stackTrace", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Npgsql", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("password", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("amqp://", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Host=", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT", body, StringComparison.OrdinalIgnoreCase);
     }
 }

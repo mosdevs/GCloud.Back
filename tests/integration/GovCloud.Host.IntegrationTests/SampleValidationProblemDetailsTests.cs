@@ -7,15 +7,96 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace GovCloud.Host.IntegrationTests;
 
-public sealed class GovCloudApiFactory : WebApplicationFactory<Program>
+public class GovCloudApiFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
+        // Last source wins over appsettings, user secrets, and the process environment,
+        // so readiness tests stay fail-closed even when this machine has Development secrets.
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(EmptyConnectionStrings());
+        });
+    }
+
+    internal static Dictionary<string, string?> EmptyConnectionStrings() =>
+        new(StringComparer.Ordinal)
+        {
+            ["ConnectionStrings:Primary"] = "",
+            ["ConnectionStrings:RabbitMq"] = "",
+        };
+}
+
+/// <summary>
+/// Replaces the real dependency checks with healthy stubs. No Docker broker is required.
+/// </summary>
+public sealed class HealthyDependenciesFactory : GovCloudApiFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureTestServices(services =>
+        {
+            services.PostConfigure<HealthCheckServiceOptions>(options =>
+            {
+                Replace(options, "postgres", "db", "پایگاه داده PostgreSQL آماده است.");
+                Replace(options, "rabbitmq", "queue", "صف RabbitMQ آماده است.");
+            });
+        });
+    }
+
+    private static void Replace(HealthCheckServiceOptions options, string name, string dependencyTag, string description)
+    {
+        var existing = options.Registrations.Where(registration => registration.Name == name).ToList();
+        foreach (var registration in existing)
+        {
+            options.Registrations.Remove(registration);
+        }
+
+        options.Registrations.Add(new HealthCheckRegistration(
+            name,
+            _ => new StubHealthCheck(HealthCheckResult.Healthy(description)),
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["ready", dependencyTag]));
+    }
+
+    private sealed class StubHealthCheck(HealthCheckResult result) : IHealthCheck
+    {
+        public Task<HealthCheckResult> CheckHealthAsync(
+            HealthCheckContext context,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(result);
+    }
+}
+
+/// <summary>
+/// Points both checks at a closed port with a sentinel password. The body must not echo either.
+/// </summary>
+public sealed class UnreachableDependenciesFactory : GovCloudApiFactory
+{
+    internal const string SentinelSecret = "super-secret-value";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["ConnectionStrings:Primary"] =
+                    $"Host=127.0.0.1;Port=1;Database=govcloud;Username=app;Password={SentinelSecret};Timeout=1",
+                ["ConnectionStrings:RabbitMq"] =
+                    $"amqp://app:{SentinelSecret}@127.0.0.1:1/",
+            });
+        });
     }
 }
 

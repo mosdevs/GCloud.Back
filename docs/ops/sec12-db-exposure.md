@@ -90,6 +90,19 @@ docker run --rm --network gcloud_dev_data `
 
 (Requires env/credentials matching `.env` / `.env.example` if authentication is enforced for your test image invocation.)
 
+## Development loopback overlay (P024)
+
+`deploy/compose/up.ps1` includes `compose.loopback-db.yaml` by default so a Host process on the developer machine can open `127.0.0.1:5432`. That overlay is not pseudo-ops.
+
+| Mode | Command | Postgres on the host |
+|------|---------|----------------------|
+| Development | `.\deploy\compose\up.ps1` | `127.0.0.1:5432` only |
+| Pseudo-ops | `.\deploy\compose\up.ps1 -NoLoopbackDatabase` | no host port |
+
+`verify-sec12.ps1` renders **base** `compose.yaml` and fails if that file gives `postgres` any `ports:` entry. If the running container publishes something other than `127.0.0.1`, the script fails. Loopback-only is reported as the Development overlay.
+
+Switching a running project from the overlay back to pseudo-ops recreates `postgres` when you `up.ps1 -NoLoopbackDatabase`. Confirm with `docker port <postgres-container>` (empty) and `docker inspect ... PortBindings` (`{}`).
+
 ## Result
 
-`compose.yaml` already satisfies SEC-12 for PostgreSQL: **no host port publication**, internal-only network. Automated script `deploy/compose/verify-sec12.ps1` passed on 2026-11-24 against the running `gcloud-dev` stack.
+`compose.yaml` satisfies SEC-12 for PostgreSQL: **no host port publication**, internal-only network. Automated script `deploy/compose/verify-sec12.ps1` passed on 2026-11-24 against the running `gcloud-dev` stack (that run was base compose, before the loopback overlay). Re-run the script after P024; a loopback-only container is not a public bind, and the base file is still the gate.

@@ -41,6 +41,9 @@
   <Folder Name="/tests/integration/">
     <Project Path="tests/integration/GovCloud.Host.IntegrationTests/GovCloud.Host.IntegrationTests.csproj" />
   </Folder>
+  <Folder Name="/tests/architecture/">
+    <Project Path="tests/architecture/GovCloud.Architecture.Tests/GovCloud.Architecture.Tests.csproj" />
+  </Folder>
   <Folder Name="/docs/">
     <Folder Name="/docs/data-dictionary/" />
     <Folder Name="/docs/adr/" />

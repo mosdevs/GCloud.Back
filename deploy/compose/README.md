@@ -16,8 +16,11 @@ From the `GCloud.Back` repository root:
 # 1. Start infrastructure (creates .env from .env.example if missing)
 .\deploy\compose\up.ps1
 
-# 2. Optional: confirm Development Keycloak bootstrap env
+# 2. Optional: confirm Development Keycloak env (bootstrap + client secrets)
 .\deploy\compose\seed\seed.ps1
+
+# 2b. Optional: after Keycloak is healthy, verify govcloud machine token (P050)
+.\deploy\compose\keycloak\verify-token.ps1
 
 # 3. Connection strings are not in appsettings. Match deploy/compose/.env
 #    (these values are the .env.example placeholders). See docs/secrets.md.
@@ -98,9 +101,14 @@ Daily `compose.yaml` does not enable WAL archiving. `compose.pitr.yaml` is a sep
 - `compose.loopback-db.yaml` is the Development exception: `127.0.0.1:5432` only. Leave it out for pseudo-ops.
 - Other published ports (RabbitMQ, Keycloak, MinIO, and the rest) are loopback `127.0.0.1`.
 
+## Keycloak realm (P050)
+
+Keycloak imports the **govcloud** realm on startup from `keycloak/import/`. Details, re-import after IGNORE_EXISTING skip, and `verify-token.ps1`: `deploy/compose/keycloak/README.md`.
+
 ## Related
 
 - Seed policy: `deploy/compose/seed/README.md`  
+- Keycloak realm: `deploy/compose/keycloak/README.md`  
 - Secrets: `docs/secrets.md`  
 - Backup and the one-time dump restore: `docs/ops/backup.md`  
 - Configuration flags: `docs/configuration-flags.md`

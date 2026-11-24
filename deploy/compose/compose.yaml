@@ -127,7 +127,10 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME_STRICT: "false"
     # Maps the shared dev Postgres role and the bootstrap admin onto Keycloak's
-    # own variable names. Realm data lives in the keycloak database, not a volume.
+    # own variable names. Realm JSON is imported from the read-only mount on first
+    # start when the keycloak database is empty; persisted state is in Postgres.
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
     entrypoint: ["bash", "-c"]
     command:
       - |
@@ -136,11 +139,15 @@ services:
         test -n "$$POSTGRES_PASSWORD"
         test -n "$$KEYCLOAK_ADMIN"
         test -n "$$KEYCLOAK_ADMIN_PASSWORD"
+        test -n "$$KEYCLOAK_WEB_CLIENT_SECRET"
+        test -n "$$KEYCLOAK_MACHINE_CLIENT_SECRET"
         export KC_DB_USERNAME="$$POSTGRES_USER"
         export KC_DB_PASSWORD="$$POSTGRES_PASSWORD"
         export KC_BOOTSTRAP_ADMIN_USERNAME="$$KEYCLOAK_ADMIN"
         export KC_BOOTSTRAP_ADMIN_PASSWORD="$$KEYCLOAK_ADMIN_PASSWORD"
-        exec /opt/keycloak/bin/kc.sh start-dev
+        export KEYCLOAK_WEB_CLIENT_SECRET="$$KEYCLOAK_WEB_CLIENT_SECRET"
+        export KEYCLOAK_MACHINE_CLIENT_SECRET="$$KEYCLOAK_MACHINE_CLIENT_SECRET"
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
     ports:
       # Admin UI and OIDC. Management /health stays on container port 9000 (not published).
       - "127.0.0.1:8080:8080"

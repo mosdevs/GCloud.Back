@@ -9,7 +9,24 @@ When you use Development placeholders (`deploy/compose/.env` copied from `.env.e
 - `KEYCLOAK_ADMIN` → bootstrap admin username  
 - `KEYCLOAK_ADMIN_PASSWORD` → bootstrap admin password  
 
-Keycloak creates this account when the **keycloak** database is new. It is local Development convenience, not realm import or production identity.
+Keycloak creates this account when the **keycloak** database is new. It is local Development convenience, not production identity.
+
+## GovCloud realm import (P050)
+
+On start, Keycloak imports realm **govcloud** from `deploy/compose/keycloak/import/govcloud-realm.json` (`--import-realm`). Client secrets must be set in `.env`:
+
+- `KEYCLOAK_WEB_CLIENT_SECRET`
+- `KEYCLOAK_MACHINE_CLIENT_SECRET`
+
+See `deploy/compose/keycloak/README.md` for IGNORE_EXISTING behavior and how to wipe Keycloak state to re-import.
+
+## Verify machine token
+
+After the stack is healthy:
+
+```powershell
+.\deploy\compose\keycloak\verify-token.ps1
+```
 
 ## Test / Production templates
 
@@ -18,4 +35,4 @@ Keycloak creates this account when the **keycloak** database is new. It is local
 
 ## Optional validation
 
-Run `deploy/compose/seed/seed.ps1` to confirm Development env placeholders are present before you rely on the Keycloak bootstrap admin. The script does **not** import realms or seed business data.
+Run `deploy/compose/seed/seed.ps1` to confirm Development env placeholders (bootstrap admin and client secrets) are present. The script does **not** seed business data; realm import is performed by the Keycloak container on startup.

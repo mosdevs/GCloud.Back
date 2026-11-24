@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\GovCloud.Modules.Identity.Domain\GovCloud.Modules.Identity.Domain.csproj" />
     <ProjectReference Include="..\GovCloud.Modules.Identity.Contracts\GovCloud.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\GovCloud.SharedKernel\GovCloud.SharedKernel.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

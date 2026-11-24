@@ -24,6 +24,157 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.ContractorInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<DateTime?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at")
+                        .HasComment("زمان پذیرش");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("ContractEndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("contract_ends_at")
+                        .HasComment("پایان قرارداد");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id")
+                        .HasComment("شناسه قرارداد");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("display_name")
+                        .HasComment("نام پیمانکار در نامه");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at")
+                        .HasComment("انقضای مؤثر دعوت");
+
+                    b.Property<int>("GraceDaysApplied")
+                        .HasColumnType("integer")
+                        .HasColumnName("grace_days_applied")
+                        .HasComment("مهلت پس از قرارداد در زمان صدور");
+
+                    b.Property<string>("KeycloakSubjectId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("keycloak_subject_id")
+                        .HasComment("شناسه موضوع Keycloak");
+
+                    b.Property<string>("LetterReference")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("letter_reference")
+                        .HasComment("شماره نامه رسمی");
+
+                    b.Property<string>("LetterReferenceNormalized")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("letter_reference_normalized")
+                        .HasComment("شماره نامه نرمال‌شده");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at")
+                        .HasComment("زمان ابطال");
+
+                    b.Property<Guid?>("RevokedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revoked_by")
+                        .HasComment("ابطال‌کننده");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status")
+                        .HasComment("وضعیت دعوت");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash")
+                        .HasComment("درهم توکن یک‌بارمصرف");
+
+                    b.Property<Guid?>("UserAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_account_id")
+                        .HasComment("شناسه حساب ساخته‌شده");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_contractor_invitation_business_code");
+
+                    b.HasIndex("ContractId")
+                        .HasDatabaseName("ix_contractor_invitation_contract_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_contractor_invitation_token_hash");
+
+                    b.HasIndex("UserAccountId");
+
+                    b.HasIndex("ContractId", "KeycloakSubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_contractor_invitation_pending_subject")
+                        .HasFilter("status = 'Pending' AND deleted_at IS NULL");
+
+                    b.HasIndex("ContractId", "LetterReferenceNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ux_contractor_invitation_letter")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("contractor_invitation", "identity", t =>
+                        {
+                            t.HasComment("دعوت پیمانکار");
+
+                            t.HasCheckConstraint("ck_contractor_invitation_expiry", "expires_at >= contract_ends_at");
+
+                            t.HasCheckConstraint("ck_contractor_invitation_grace", "grace_days_applied >= 0 AND grace_days_applied <= 90");
+
+                            t.HasCheckConstraint("ck_contractor_invitation_status", "status IN ('Pending', 'Accepted', 'Revoked')");
+
+                            t.HasCheckConstraint("ck_contractor_invitation_status_login", "(\r\n    status = 'Accepted'\r\n    AND user_account_id IS NOT NULL\r\n    AND accepted_at IS NOT NULL\r\n)\r\nOR (\r\n    status = 'Pending'\r\n    AND user_account_id IS NULL\r\n    AND accepted_at IS NULL\r\n    AND revoked_at IS NULL\r\n    AND revoked_by IS NULL\r\n)\r\nOR (\r\n    status = 'Revoked'\r\n    AND user_account_id IS NULL\r\n    AND accepted_at IS NULL\r\n    AND revoked_at IS NOT NULL\r\n    AND revoked_by IS NOT NULL\r\n)");
+
+                            t.HasCheckConstraint("ck_contractor_invitation_token_hash_len", "octet_length(token_hash) = 32");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RoleAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -236,6 +387,14 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         {
                             t.HasComment("حساب کاربری محلی");
                         });
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.ContractorInvitation", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Identity.Domain.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RoleAssignment", b =>

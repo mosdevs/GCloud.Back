@@ -21,6 +21,7 @@
 | `Integrations:Finance` | `bool`؛ پیش‌فرض **`false`** | خواندن/تزریق پرداخت از سامانه مالی کارفرما به خط لوله intake | درگاه `IFinancePaymentSource` **no-op، fail-closed**؛ هیچ پرداخت خارجی به جدول رسمی وارد نمی‌شود | ۱۵ | FR-CST-07 |
 | `Integrations:Correspondence` | `bool`؛ پیش‌فرض **`false`** | ارسال/دریافت مکاتبه از اتوماسیون اداری | درگاه `ICorrespondenceGateway` **no-op**؛ بدون شبیه‌سازی مکاتبه واقعی در تولید | ۱۹ | FR-DOC-04 |
 | `Features:DigitalSignature` | `bool`؛ پیش‌فرض **`false`** | امضای دیجیتال روی تأیید صورت‌وضعیت و پذیرش | `IApprovalSigner` بدون امضا، **fail-closed**؛ فراخوانی امضا خطا یا رد صریح می‌دهد، نه امضای جعلی | ۹ | WF-07 |
+| `Identity:ContractorInvitation:PostContractGraceDays` | `int`؛ پیش‌فرض **`0`**؛ بازه مجاز `0..90` | مهلت روزهای UTC پس از پایان قرارداد برای اعتبار دعوت پیمانکار؛ فقط با مقدار صریح پیکربندی کارفرما افزایش می‌یابد و روی دعوت در زمان صدور **snapshot** می‌شود | **`0`**: انقضا دقیقاً برابر پایان قرارداد؛ دعوت منقضی ورود نمی‌سازد (USR-02). خارج از بازه → شکست `ValidateOnStart` | ۵ | USR-02 |
 
 ---
 

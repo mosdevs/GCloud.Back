@@ -1,0 +1,81 @@
+# Local development infrastructure (P020). Not a production stack.
+# Later pieces add Keycloak, MinIO, OpenSearch, Flowable, and mail. No vLLM (AI-09).
+#
+# Pinned images (exact tag + multi-arch index digest, never "latest"):
+# - pgvector/pgvector:0.8.7-pg16-bookworm — PostgreSQL 16 on Debian bookworm
+#   with pgvector 0.8.7 already installed. pgcrypto ships in this image's
+#   PostgreSQL contrib package; postgres/init creates both extensions.
+# - rabbitmq:3.13.7-management — RabbitMQ 3.13.7 with the management plugin.
+#
+# Credentials are not stored in this file. Compose injects deploy/compose/.env.example
+# (non-production placeholders). A gitignored deploy/compose/.env overrides them.
+
+name: gcloud-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    restart: unless-stopped
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    volumes:
+      # Development data only. Do not reuse this volume from Testcontainers or a test stack.
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - data
+    # No host port. Compose services reach this host as "postgres".
+    # Publishing PostgreSQL on 0.0.0.0 is out of bounds (SEC-12); P022 formalizes that check.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  rabbitmq:
+    image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    restart: unless-stopped
+    hostname: rabbitmq
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    ports:
+      # Loopback only. Docker does not activate these bindings while the
+      # service's only network is internal, so RabbitMQ also joins "loopback".
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      # Development data only. A test stack must use its own volume.
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - data
+      - loopback
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+networks:
+  # Postgres and RabbitMQ. No outbound route. Postgres publishes no host port (SEC-12).
+  data:
+    name: gcloud_dev_data
+    driver: bridge
+    internal: true
+  # RabbitMQ only. Host ports are published on this network, bound to 127.0.0.1.
+  loopback:
+    name: gcloud_dev_loopback
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: gcloud_dev_postgres_data
+  rabbitmq_data:
+    name: gcloud_dev_rabbitmq_data

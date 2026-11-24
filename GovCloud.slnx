@@ -29,14 +29,14 @@
       <Folder Name="/src/modules/AiGateway/" />
     </Folder>
   </Folder>
+  <Folder Name="/tests/unit/">
+    <Project Path="tests/unit/GovCloud.SharedKernel.Tests/GovCloud.SharedKernel.Tests.csproj" />
+  </Folder>
   <Folder Name="/workflows/" />
   <Folder Name="/deploy/">
     <Folder Name="/deploy/compose/" />
     <Folder Name="/deploy/compose.prod/" />
     <Folder Name="/deploy/k8s/" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Folder Name="/tests/unit/" />
   </Folder>
   <Folder Name="/tests/integration/">
     <Project Path="tests/integration/GovCloud.Host.IntegrationTests/GovCloud.Host.IntegrationTests.csproj" />

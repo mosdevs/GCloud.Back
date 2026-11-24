@@ -1,0 +1,80 @@
+# P015 — build, format, test, and fail on high/critical package vulnerabilities (SEC-07).
+# Vulnerability data: NuGet audit feed via `dotnet list package --vulnerable`
+# (requires restore and NuGet.org; see https://learn.microsoft.com/nuget/concepts/auditing-packages).
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, test, format, and audit packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore GovCloud.slnx
+
+      - name: Verify code formatting
+        run: dotnet format GovCloud.slnx --verify-no-changes
+
+      - name: Build
+        run: dotnet build GovCloud.slnx --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test GovCloud.slnx --no-build --verbosity normal
+
+      - name: Fail on high or critical package vulnerabilities
+        env:
+          SOLUTION: GovCloud.slnx
+        run: |
+          set -euo pipefail
+
+          json="$(dotnet list "$SOLUTION" package \
+            --vulnerable \
+            --include-transitive \
+            --format json \
+            --no-restore)"
+
+          mapfile -t severities < <(
+            echo "$json" | jq -r '
+              [.. | objects | .vulnerabilities? // empty | .[] | .severity // empty]
+              | .[]
+            '
+          )
+
+          declare -a failing=()
+          for severity in "${severities[@]}"; do
+            lower="$(echo "$severity" | tr '[:upper:]' '[:lower:]')"
+            case "$lower" in
+              high|critical)
+                failing+=("$severity")
+                ;;
+            esac
+          done
+
+          if ((${#failing[@]} > 0)); then
+            echo "::error::Found ${#failing[@]} high/critical package vulnerability(ies)."
+            dotnet list "$SOLUTION" package --vulnerable --include-transitive --no-restore
+            exit 1
+          fi
+
+          echo "No high or critical package vulnerabilities reported by NuGet audit."

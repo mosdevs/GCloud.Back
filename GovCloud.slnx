@@ -1,4 +1,9 @@
 <Solution>
+  <Folder Name="/build/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path=".editorconfig" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/GovCloud.Host/GovCloud.Host.csproj" />
     <Project Path="src/GovCloud.Ingestion.Worker/GovCloud.Ingestion.Worker.csproj" />

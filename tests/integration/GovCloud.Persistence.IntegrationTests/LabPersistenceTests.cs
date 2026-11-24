@@ -1,0 +1,159 @@
+using GovCloud.Persistence.IntegrationTests.Lab;
+using GovCloud.SharedKernel.Persistence;
+using GovCloud.SharedKernel.Persistence.EntityFramework;
+using GovCloud.SharedKernel.Time;
+using Microsoft.EntityFrameworkCore;
+
+namespace GovCloud.Persistence.IntegrationTests;
+
+[Collection(PersistenceCollection.Name)]
+public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
+{
+    private static readonly Guid ActorId = Guid.Parse("f47ac10b-58cc-4372-a567-0e02b2c3d479");
+
+    [Fact]
+    public async Task Publish_correct_as_of_and_soft_delete_behaviour()
+    {
+        var day0 = Instant.FromUtc(new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc));
+        var day1 = Instant.FromUtc(new DateTime(2026, 3, 2, 12, 0, 0, DateTimeKind.Utc));
+        var yesterday = Instant.FromUtc(new DateTime(2026, 3, 1, 23, 59, 0, DateTimeKind.Utc));
+        var today = Instant.FromUtc(new DateTime(2026, 3, 2, 18, 0, 0, DateTimeKind.Utc));
+        var clock0 = new FixedClock(day0);
+        var clock1 = new FixedClock(day1);
+
+        await using var context = CreateContext();
+        var original = LabNote.Draft(clock0, ActorId, "LAB-001", "بدنه قدیم", day0).Value;
+        Assert.True(original.Publish(day0).IsSuccess);
+
+        context.Notes.Add(original);
+        await context.SaveChangesAsync();
+
+        var correction = LabNote.CreateCorrectionDraft(
+            original,
+            clock1,
+            ActorId,
+            "LAB-001-C1",
+            "بدنه جدید",
+            day0).Value;
+        Assert.True(correction.PublishAsCorrectionOf(original, day1).IsSuccess);
+
+        context.Notes.Update(original);
+        context.Notes.Add(correction);
+        await context.SaveChangesAsync();
+
+        var bodyYesterday = await context.Notes
+            .AsOf(yesterday)
+            .Select(n => n.Body)
+            .SingleAsync();
+        Assert.Equal("بدنه قدیم", bodyYesterday);
+
+        var bodyToday = await context.Notes
+            .AsOf(today)
+            .Select(n => n.Body)
+            .SingleAsync();
+        Assert.Equal("بدنه جدید", bodyToday);
+
+        var tracked = await context.Notes.AsTracking().SingleAsync(n => n.Id == correction.Id);
+        Assert.True(tracked.SoftDelete(day1, ActorId).IsSuccess);
+        Assert.Null(tracked.RecordedTo);
+        context.Notes.Update(tracked);
+        await context.SaveChangesAsync();
+
+        Assert.Empty(await context.Notes.AsOf(today).ToListAsync());
+        var withDeleted = await context.Notes.IncludeDeleted().AsOf(today).ToListAsync();
+        Assert.Single(withDeleted);
+
+        await using var verifyContext = CreateContext();
+        var reloaded = await verifyContext.Notes.IncludeDeleted().AsTracking().SingleAsync(n => n.Id == correction.Id);
+        Assert.Null(reloaded.RecordedTo);
+    }
+
+    [Fact]
+    public void Data_dictionary_contains_persian_descriptions()
+    {
+        using var context = CreateContext();
+        var markdown = DataDictionaryWriter.WriteMarkdown(context);
+        Assert.Contains("یادداشت آزمایشی", markdown, StringComparison.Ordinal);
+        Assert.Contains("متن یادداشت", markdown, StringComparison.Ordinal);
+
+        var repoRoot = LocateRepoRoot();
+        var outputPath = Path.Combine(repoRoot, "docs", "data-dictionary", "lab.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        File.WriteAllText(outputPath, markdown);
+    }
+
+    [Fact]
+    public async Task Empty_migrator_against_empty_database_exits_zero()
+    {
+        var process = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = GetMigratorPath(),
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        process.Environment["ConnectionStrings__Primary"] = fixture.ConnectionString;
+
+        using var child = System.Diagnostics.Process.Start(process)
+            ?? throw new InvalidOperationException("Failed to start migrator.");
+        await child.WaitForExitAsync();
+        Assert.Equal(0, child.ExitCode);
+    }
+
+    [Fact]
+    public void Lab_assembly_passes_entity_description_rules()
+    {
+        var violations = EntityDescriptionRules.MissingPersianDescriptions(typeof(LabNote).Assembly);
+        Assert.Empty(violations);
+    }
+
+    private LabDbContext CreateContext()
+    {
+        var options = new DbContextOptionsBuilder<LabDbContext>()
+            .UseNpgsql(
+                fixture.ConnectionString,
+                npgsql => npgsql.MigrationsAssembly(typeof(LabModuleMigrations).Assembly.GetName().Name))
+            .Options;
+        return new LabDbContext(options);
+    }
+
+    private static string LocateRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "GovCloud.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate repository root.");
+    }
+
+    private static string GetMigratorPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(
+                dir.FullName,
+                "src",
+                "GovCloud.Migrator",
+                "bin",
+                "Debug",
+                "net10.0",
+                "GovCloud.Migrator.exe");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException("GovCloud.Migrator executable was not found. Build the solution first.");
+    }
+}

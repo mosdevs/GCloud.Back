@@ -16,7 +16,14 @@ internal static class SampleValidationEndpoint
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapPost(Route, Handle);
+        endpoints.MapPost(Route, Handle)
+            .WithName("ValidateSample")
+            .WithTags("نمونه")
+            .WithSummary("اعتبارسنجی نمونه")
+            .WithDescription(
+                "ورودی نمونه را بررسی می‌کند. خطای اعتبارسنجی به‌صورت Problem Details فارسی برمی‌گردد. این مسیر منطق کسب‌وکار نیست.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem();
 
         return endpoints;
     }

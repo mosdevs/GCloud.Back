@@ -1,0 +1,42 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GovCloud.Host/GovCloud.Host.csproj" />
+    <Project Path="src/GovCloud.Ingestion.Worker/GovCloud.Ingestion.Worker.csproj" />
+    <Project Path="src/GovCloud.SharedKernel/GovCloud.SharedKernel.csproj" />
+    <Folder Name="/src/modules/">
+      <Folder Name="/src/modules/Identity/" />
+      <Folder Name="/src/modules/Access/" />
+      <Folder Name="/src/modules/Audit/" />
+      <Folder Name="/src/modules/Coding/" />
+      <Folder Name="/src/modules/Workflow/" />
+      <Folder Name="/src/modules/Documents/" />
+      <Folder Name="/src/modules/Intake/" />
+      <Folder Name="/src/modules/Schedule/" />
+      <Folder Name="/src/modules/Delivery/" />
+      <Folder Name="/src/modules/Progress/" />
+      <Folder Name="/src/modules/Cost/" />
+      <Folder Name="/src/modules/Contracts/" />
+      <Folder Name="/src/modules/Governance/" />
+      <Folder Name="/src/modules/Correspondence/" />
+      <Folder Name="/src/modules/Reporting/" />
+      <Folder Name="/src/modules/Kpi/" />
+      <Folder Name="/src/modules/Notifications/" />
+      <Folder Name="/src/modules/AiGateway/" />
+    </Folder>
+  </Folder>
+  <Folder Name="/workflows/" />
+  <Folder Name="/deploy/">
+    <Folder Name="/deploy/compose/" />
+    <Folder Name="/deploy/compose.prod/" />
+    <Folder Name="/deploy/k8s/" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Folder Name="/tests/unit/" />
+    <Folder Name="/tests/integration/" />
+    <Folder Name="/tests/architecture/" />
+  </Folder>
+  <Folder Name="/docs/">
+    <Folder Name="/docs/data-dictionary/" />
+    <Folder Name="/docs/adr/" />
+  </Folder>
+</Solution>

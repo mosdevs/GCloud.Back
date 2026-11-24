@@ -1,14 +1,26 @@
-# Local development infrastructure (P020). Not a production stack.
-# Later pieces add Keycloak, MinIO, OpenSearch, Flowable, and mail. No vLLM (AI-09).
+# Local development infrastructure (P020, P021). Not a production stack.
 #
 # Pinned images (exact tag + multi-arch index digest, never "latest"):
 # - pgvector/pgvector:0.8.7-pg16-bookworm — PostgreSQL 16 on Debian bookworm
 #   with pgvector 0.8.7 already installed. pgcrypto ships in this image's
 #   PostgreSQL contrib package; postgres/init creates both extensions.
 # - rabbitmq:3.13.7-management — RabbitMQ 3.13.7 with the management plugin.
+# - quay.io/keycloak/keycloak:26.8.2 — Keycloak 26.8.2. start-dev is local only.
+# - alpine/minio:RELEASE.2025-10-15T17-29-55Z — MinIO server for that upstream tag.
+#   minio/minio is gone from Docker Hub and quay.io/minio/minio rejects anonymous
+#   pulls, so this community image is the pullable pin. The binary reports
+#   DEVELOPMENT.GOGET because the image omits upstream version ldflags.
+# - opensearchproject/opensearch:3.10.0 — OpenSearch 3.10.0.
+# - flowable/flowable-rest:8.0.0 — Flowable Community REST (BPMN sidecar, ADR 0002).
+# - axllent/mailpit:v1.34.0 — Mailpit, the maintained Mailhog equivalent.
+#   It accepts SMTP and keeps the messages. It does not deliver mail.
+#
+# No vLLM or other model server (AI-09).
 #
 # Credentials are not stored in this file. Compose injects deploy/compose/.env.example
 # (non-production placeholders). A gitignored deploy/compose/.env overrides them.
+# Keycloak and Flowable use POSTGRES_USER / POSTGRES_PASSWORD against the
+# databases keycloak and flowable (created by postgres-bootstrap), not govcloud.
 
 name: gcloud-dev
 
@@ -35,6 +47,43 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+  # Idempotent. Init scripts do not re-run once postgres_data exists, so this
+  # creates the Keycloak and Flowable databases on an already-populated volume.
+  # Exits 0. Keycloak and Flowable wait for that exit.
+  postgres-bootstrap:
+    image: pgvector/pgvector:0.8.7-pg16-bookworm@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    restart: "no"
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        test -n "$$POSTGRES_USER"
+        test -n "$$POSTGRES_PASSWORD"
+        test -n "$$POSTGRES_DB"
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        export PGHOST=postgres
+        export PGUSER="$$POSTGRES_USER"
+        export PGDATABASE="$$POSTGRES_DB"
+        for db in keycloak flowable; do
+          exists="$$(psql --set=ON_ERROR_STOP=1 --no-psqlrc --tuples-only --no-align --command "SELECT 1 FROM pg_database WHERE datname = '$${db}'" | tr -d '[:space:]')"
+          if [ "$$exists" != "1" ]; then
+            psql --set=ON_ERROR_STOP=1 --no-psqlrc --command "CREATE DATABASE \"$${db}\""
+            echo "created database $${db}"
+          else
+            echo "database $${db} already present"
+          fi
+        done
 
   rabbitmq:
     image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
@@ -63,13 +112,190 @@ services:
       retries: 10
       start_period: 40s
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    restart: unless-stopped
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak?sslmode=disable
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+    # Maps the shared dev Postgres role and the bootstrap admin onto Keycloak's
+    # own variable names. Realm data lives in the keycloak database, not a volume.
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        test -n "$$POSTGRES_USER"
+        test -n "$$POSTGRES_PASSWORD"
+        test -n "$$KEYCLOAK_ADMIN"
+        test -n "$$KEYCLOAK_ADMIN_PASSWORD"
+        export KC_DB_USERNAME="$$POSTGRES_USER"
+        export KC_DB_PASSWORD="$$POSTGRES_PASSWORD"
+        export KC_BOOTSTRAP_ADMIN_USERNAME="$$KEYCLOAK_ADMIN"
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$KEYCLOAK_ADMIN_PASSWORD"
+        exec /opt/keycloak/bin/kc.sh start-dev
+    ports:
+      # Admin UI and OIDC. Management /health stays on container port 9000 (not published).
+      - "127.0.0.1:8080:8080"
+    networks:
+      - data
+      - loopback
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-bootstrap:
+        condition: service_completed_successfully
+    # The image has bash and grep, and no curl. Same probe as the Keycloak health guide.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "{ printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0; grep -q 'HTTP/1\\.[01] 200'; } 0<>/dev/tcp/127.0.0.1/9000",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 180s
+
+  minio:
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z@sha256:cf23643a6cf9ce159c57643ceb88279e431262282428c9e0bf3a7ef1a97e84b4
+    restart: unless-stopped
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    # Image USER is minio (uid 100). A fresh named volume is root-owned and that
+    # user cannot create objects. Dev only: run the server as root so /data is writable.
+    user: "0:0"
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - data
+      - loopback
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 5 --spider http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  opensearch:
+    image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
+    restart: unless-stopped
+    environment:
+      # Local dev only. The security plugin is removed so the HTTP API has no
+      # credentials. The host port is loopback-only. Do not copy this into a
+      # shared or production stack; those need the plugin and real credentials.
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    networks:
+      - data
+      - loopback
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 5 http://127.0.0.1:9200/"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+
+  flowable:
+    image: flowable/flowable-rest:8.0.0@sha256:708dfa32f27b93180bb6e7a30684d881d995fe257f5b8413e14b20a55c25672d
+    restart: unless-stopped
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    environment:
+      SERVER_PORT: "8080"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/flowable?sslmode=disable
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+    # Process state lives in the flowable database. The image entrypoint is a
+    # shell script that execs Java and inherits these variables.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -eu
+        test -n "$$POSTGRES_USER"
+        test -n "$$POSTGRES_PASSWORD"
+        export SPRING_DATASOURCE_USERNAME="$$POSTGRES_USER"
+        export SPRING_DATASOURCE_PASSWORD="$$POSTGRES_PASSWORD"
+        exec /flowable-entrypoint.sh
+    ports:
+      # Host 8081, because 8080 is Keycloak. Other containers use flowable:8080.
+      - "127.0.0.1:8081:8080"
+    networks:
+      - data
+      - loopback
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-bootstrap:
+        condition: service_completed_successfully
+    # /flowable-rest/docs/ is the unauthenticated Swagger page. Actuator health
+    # requires Basic auth; putting that password in this probe would show up in docker inspect.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 5 --spider http://127.0.0.1:8080/flowable-rest/docs/"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 180s
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "5000"
+      MP_DATABASE: /data/mailpit.db
+    ports:
+      # SMTP 1025, web UI 8025. Hostname on the data network is mailpit.
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - mailpit_data:/data
+    networks:
+      - data
+      - loopback
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 networks:
-  # Postgres and RabbitMQ. No outbound route. Postgres publishes no host port (SEC-12).
+  # Internal bridge. No route off this network by itself.
+  # Postgres publishes no host port (SEC-12). Keycloak and Flowable join it
+  # to reach hostname "postgres". MinIO, OpenSearch, and Mailpit join it so a
+  # later Host or Worker on this network can reach them by service name.
   data:
     name: gcloud_dev_data
     driver: bridge
     internal: true
-  # RabbitMQ only. Host ports are published on this network, bound to 127.0.0.1.
+  # Host ports are published here and bound to 127.0.0.1.
+  # A service whose only network is internal cannot publish those ports.
   loopback:
     name: gcloud_dev_loopback
     driver: bridge
@@ -79,3 +305,9 @@ volumes:
     name: gcloud_dev_postgres_data
   rabbitmq_data:
     name: gcloud_dev_rabbitmq_data
+  minio_data:
+    name: gcloud_dev_minio_data
+  opensearch_data:
+    name: gcloud_dev_opensearch_data
+  mailpit_data:
+    name: gcloud_dev_mailpit_data

@@ -8,7 +8,7 @@ namespace GovCloud.Host;
 
 /// <summary>
 /// Publishes an OpenAPI 3 document generated from the mapped HTTP endpoints.
-/// JWT authorization for this route is deferred to the authentication stage.
+/// The document route itself stays anonymous; included API operations declare bearer JWT.
 /// </summary>
 internal static class GovCloudOpenApiExtensions
 {
@@ -17,6 +17,7 @@ internal static class GovCloudOpenApiExtensions
     internal const string DocumentTitle = "GovCloud";
     internal const string DocumentDescription =
         "قرارداد HTTP نسخه ۱. این سند از endpointهای ثبت‌شده تولید می‌شود و منطق کسب‌وکار میزبان را شرح نمی‌دهد.";
+    internal const string BearerSchemeId = "bearer";
 
     public static IServiceCollection AddGovCloudOpenApi(this IServiceCollection services)
     {
@@ -37,7 +38,7 @@ internal static class GovCloudOpenApiExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapOpenApi().ExcludeFromDescription();
+        app.MapOpenApi().AllowAnonymous().ExcludeFromDescription();
 
         return app;
     }
@@ -73,6 +74,25 @@ internal static class GovCloudOpenApiExtensions
         document.Info.Title = DocumentTitle;
         document.Info.Version = DocumentName;
         document.Info.Description = DocumentDescription;
+
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes[BearerSchemeId] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "JWT صادرشده توسط Keycloak. نقش کسب‌وکار از پایگاه محلی خوانده می‌شود.",
+        };
+
+        // Document-scoped requirement: every included API operation needs bearer JWT.
+        // OpenApiSecuritySchemeReference must be anchored to this document or serialization emits {}.
+        document.Security ??= [];
+        document.Security.Add(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference(BearerSchemeId, document)] = [],
+        });
+
         return Task.CompletedTask;
     }
 }

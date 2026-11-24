@@ -48,8 +48,12 @@ internal static class GovCloudHealthCheckExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapHealthChecks(LivePath, CreateOptions(HealthCheckTags.Live)).ExcludeFromDescription();
-        app.MapHealthChecks(ReadyPath, CreateOptions(HealthCheckTags.Ready)).ExcludeFromDescription();
+        app.MapHealthChecks(LivePath, CreateOptions(HealthCheckTags.Live))
+            .AllowAnonymous()
+            .ExcludeFromDescription();
+        app.MapHealthChecks(ReadyPath, CreateOptions(HealthCheckTags.Ready))
+            .AllowAnonymous()
+            .ExcludeFromDescription();
 
         return app;
     }

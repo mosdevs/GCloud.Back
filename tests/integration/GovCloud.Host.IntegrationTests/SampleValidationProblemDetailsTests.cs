@@ -1,8 +1,12 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using GovCloud.Host;
+using GovCloud.Host.IntegrationTests.Authentication;
+using GovCloud.Modules.Identity.Application;
+using GovCloud.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -100,8 +104,8 @@ public sealed class UnreachableDependenciesFactory : GovCloudApiFactory
     }
 }
 
-public sealed class SampleValidationProblemDetailsTests(GovCloudApiFactory factory)
-    : IClassFixture<GovCloudApiFactory>
+public sealed class SampleValidationProblemDetailsTests(AuthenticationApiFactory factory)
+    : IClassFixture<AuthenticationApiFactory>
 {
     private const string ValidationRoute = "/api/v1/samples/validation";
 
@@ -111,7 +115,7 @@ public sealed class SampleValidationProblemDetailsTests(GovCloudApiFactory facto
     [InlineData("""{"name":null}""")]
     public async Task Invalid_name_returns_persian_validation_problem(string json)
     {
-        using var client = factory.CreateClient();
+        using var client = CreateAuthorizedClient(out _);
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
         using var response = await client.PostAsync(ValidationRoute, content);
 
@@ -134,7 +138,7 @@ public sealed class SampleValidationProblemDetailsTests(GovCloudApiFactory facto
     [Fact]
     public async Task Valid_name_returns_no_content()
     {
-        using var client = factory.CreateClient();
+        using var client = CreateAuthorizedClient(out _);
         using var response = await client.PostAsJsonAsync(ValidationRoute, new { name = "نمونه" });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
@@ -143,7 +147,7 @@ public sealed class SampleValidationProblemDetailsTests(GovCloudApiFactory facto
     [Fact]
     public async Task Malformed_json_returns_persian_problem_without_parser_text()
     {
-        using var client = factory.CreateClient();
+        using var client = CreateAuthorizedClient(out _);
         using var content = new StringContent("{", Encoding.UTF8, "application/json");
         using var response = await client.PostAsync(ValidationRoute, content);
         var body = await response.Content.ReadAsStringAsync();
@@ -162,9 +166,28 @@ public sealed class SampleValidationProblemDetailsTests(GovCloudApiFactory facto
     }
 
     [Fact]
-    public async Task Unknown_route_returns_persian_not_found_problem()
+    public async Task Unknown_route_without_token_is_rejected()
     {
         using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/does-not-exist");
+        var body = await response.Content.ReadAsStringAsync();
+
+        // FallbackPolicy is fail-closed: anonymous callers are challenged even for unknown API paths.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var document = JsonDocument.Parse(body);
+        var problem = document.RootElement;
+        Assert.Equal("احراز هویت انجام نشده است", problem.GetProperty("title").GetString());
+        Assert.Equal("برای ادامه باید وارد شوید.", problem.GetProperty("detail").GetString());
+        Assert.Equal(401, problem.GetProperty("status").GetInt32());
+        AssertNoInternalLeak(body);
+    }
+
+    [Fact]
+    public async Task Unknown_route_with_token_returns_persian_not_found_problem()
+    {
+        using var client = CreateAuthorizedClient(out _);
         using var response = await client.GetAsync("/api/v1/does-not-exist");
         var body = await response.Content.ReadAsStringAsync();
 
@@ -178,6 +201,24 @@ public sealed class SampleValidationProblemDetailsTests(GovCloudApiFactory facto
         Assert.Equal(404, problem.GetProperty("status").GetInt32());
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("traceId").GetString()));
         AssertNoInternalLeak(body);
+    }
+
+    private HttpClient CreateAuthorizedClient(out string subject)
+    {
+        subject = $"sample-{Guid.NewGuid():N}";
+        factory.Accounts.Set(
+            subject,
+            LocalAccountLookup.Active(new AuthenticatedAccount(
+                Guid.CreateVersion7(),
+                subject,
+                "نمونه",
+                AccountKindDto.Human,
+                [])));
+
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", factory.Keys.Mint(subject));
+        return client;
     }
 
     [Fact]

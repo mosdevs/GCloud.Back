@@ -22,8 +22,10 @@ internal static class SampleValidationEndpoint
             .WithSummary("اعتبارسنجی نمونه")
             .WithDescription(
                 "ورودی نمونه را بررسی می‌کند. خطای اعتبارسنجی به‌صورت Problem Details فارسی برمی‌گردد. این مسیر منطق کسب‌وکار نیست.")
+            .RequireAuthorization()
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesValidationProblem();
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         return endpoints;
     }

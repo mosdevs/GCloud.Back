@@ -84,6 +84,25 @@ public sealed class UserAccount : Entity
                 kind));
     }
 
+    /// <summary>
+    /// Marks the local account disabled. Keycloak revoke/outbox events belong to P054.
+    /// </summary>
+    public Result Disable()
+    {
+        if (IsDeleted)
+        {
+            return Result.Failure(CommonErrors.AlreadyDeleted());
+        }
+
+        if (Status == AccountStatus.Disabled)
+        {
+            return Result.Failure(IdentityErrors.AccountDisabled());
+        }
+
+        Status = AccountStatus.Disabled;
+        return Result.Success();
+    }
+
     public Result AssignRole(
         IClock clock,
         Guid actorId,

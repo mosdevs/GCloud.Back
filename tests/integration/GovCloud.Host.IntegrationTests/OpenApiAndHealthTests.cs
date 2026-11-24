@@ -87,6 +87,15 @@ public sealed class OpenApiAndHealthTests(GovCloudApiFactory factory)
         Assert.Equal("نمونه", Assert.Single(operation.GetProperty("tags").EnumerateArray()).GetString());
         Assert.True(operation.GetProperty("responses").TryGetProperty("204", out _));
         Assert.True(operation.GetProperty("responses").TryGetProperty("400", out _));
+        Assert.True(operation.GetProperty("responses").TryGetProperty("401", out _));
+
+        var documentSecurity = Assert.Single(root.GetProperty("security").EnumerateArray());
+        Assert.True(documentSecurity.TryGetProperty("bearer", out _));
+
+        var bearerScheme = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("bearer");
+        Assert.Equal("http", bearerScheme.GetProperty("type").GetString());
+        Assert.Equal("bearer", bearerScheme.GetProperty("scheme").GetString());
+        Assert.Equal("JWT", bearerScheme.GetProperty("bearerFormat").GetString());
 
         var paths = root.GetProperty("paths");
         Assert.False(paths.TryGetProperty("/health/live", out _));

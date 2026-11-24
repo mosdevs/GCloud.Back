@@ -17,6 +17,28 @@ public static class UserAccountMapper
             account.Assignments.Select(ToAssignmentView).ToArray());
     }
 
+    public static AuthenticatedAccount ToAuthenticatedAccount(UserAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+
+        if (account.IsDeleted || account.Status != AccountStatus.Active)
+        {
+            throw new InvalidOperationException("Only active, non-deleted accounts can become AuthenticatedAccount.");
+        }
+
+        var roles = account.Assignments
+            .Where(assignment => !assignment.IsDeleted)
+            .Select(ToAssignmentView)
+            .ToArray();
+
+        return new AuthenticatedAccount(
+            account.Id,
+            account.KeycloakSubjectId,
+            account.DisplayName,
+            (AccountKindDto)(int)account.Kind,
+            roles);
+    }
+
     public static RoleAssignmentView ToAssignmentView(RoleAssignment assignment)
     {
         ArgumentNullException.ThrowIfNull(assignment);

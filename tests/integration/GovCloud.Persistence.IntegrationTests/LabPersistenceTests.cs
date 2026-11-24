@@ -83,7 +83,7 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
     }
 
     [Fact]
-    public async Task Empty_migrator_against_empty_database_exits_zero()
+    public async Task Migrator_against_empty_database_exits_zero()
     {
         var process = new System.Diagnostics.ProcessStartInfo
         {
@@ -97,7 +97,12 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
         using var child = System.Diagnostics.Process.Start(process)
             ?? throw new InvalidOperationException("Failed to start migrator.");
         await child.WaitForExitAsync();
-        Assert.Equal(0, child.ExitCode);
+        var stdout = await child.StandardOutput.ReadToEndAsync();
+        var stderr = await child.StandardError.ReadToEndAsync();
+        Assert.True(
+            child.ExitCode == 0,
+            $"Migrator exit {child.ExitCode}. stdout: {stdout} stderr: {stderr}");
+        Assert.Contains("identity", stdout, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

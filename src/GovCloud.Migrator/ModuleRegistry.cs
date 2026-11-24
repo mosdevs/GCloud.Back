@@ -1,8 +1,12 @@
+using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using GovCloud.SharedKernel.Persistence;
 
 namespace GovCloud.Migrator;
 
 public static class ModuleRegistry
 {
-    public static IReadOnlyList<IModuleMigrations> All { get; } = [];
+    public static IReadOnlyList<IModuleMigrations> All { get; } =
+    [
+        new IdentityModuleMigrations(),
+    ];
 }

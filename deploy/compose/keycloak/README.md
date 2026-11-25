@@ -1,6 +1,6 @@
 # Keycloak — GovCloud realm (piece P050)
 
-Development Keycloak imports the **govcloud** realm from `import/govcloud-realm.json` when the container starts with `start-dev --import-realm`. Client secrets in that file are substituted from compose env (`KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_MACHINE_CLIENT_SECRET` in `deploy/compose/.env`).
+Development Keycloak imports the **govcloud** realm from `import/govcloud-realm.json` when the container starts with `start-dev --import-realm`. Client secrets in that file are substituted from compose env (`KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_MACHINE_CLIENT_SECRET`, `KEYCLOAK_IDENTITY_ADMIN_CLIENT_SECRET` in `deploy/compose/.env`).
 
 ## Realm and clients
 
@@ -9,6 +9,7 @@ Development Keycloak imports the **govcloud** realm from `import/govcloud-realm.
 | Realm id | `govcloud` |
 | Interactive client | `govcloud-web` — Authorization Code + PKCE (confidential) |
 | Machine client | `govcloud-machine` — Client Credentials only (service account) |
+| Identity admin client | `govcloud-identity-admin` — Client Credentials only, for session revoke after local deactivation (P054). Not an API audience |
 | API audience (JWT) | `govcloud-api` — via client scope `govcloud-api-audience` for Host JWT validation (piece **P052**) |
 
 Business roles and authorization remain in the local identity schema (piece **P051**), not in Keycloak realm roles beyond defaults.
@@ -23,6 +24,22 @@ Business roles and authorization remain in the local identity schema (piece **P0
 - `govcloud-machine`: Client Credentials only (no interactive login, no refresh token).
 
 Dev issuer for Host JWT later (**P052**): `http://127.0.0.1:8080/realms/govcloud` (use `127.0.0.1`, not `localhost` — the compose publish is IPv4 loopback only).
+
+## Identity admin client (P054)
+
+`govcloud-identity-admin` is a confidential service account. Its secret is `${KEYCLOAK_IDENTITY_ADMIN_CLIENT_SECRET}`. The imported client does **not** receive `realm-management` / `manage-users` automatically: Keycloak creates `service-account-govcloud-identity-admin` when the client is imported, and assigning that role in the same realm JSON is unreliable (duplicate service-account user). Host calls stay fail-closed until the role is granted.
+
+After a fresh import (see IGNORE_EXISTING below), from `deploy/compose`:
+
+```powershell
+# From deploy/compose. Admin user and password are KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD in .env.
+docker compose -f compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://127.0.0.1:8080 --realm master --user $env:KEYCLOAK_ADMIN --password $env:KEYCLOAK_ADMIN_PASSWORD
+docker compose -f compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r govcloud --uusername service-account-govcloud-identity-admin --cclientid realm-management --rolename manage-users
+```
+
+Load those two variables into the PowerShell session from `.env` first. Do not commit the password. The Host setting `Identity:KeycloakAdmin:Enabled` stays **false** until this client can call the Admin API. With the flag false, local deactivation still rejects the next API JWT; Keycloak sessions are not revoked.
+
+An existing **govcloud** realm is not updated on container restart. Recreate the Keycloak database to import this client.
 
 ## Import behavior
 
@@ -42,13 +59,12 @@ docker compose -f compose.yaml up -d --force-recreate keycloak
 
 Full wipe (also drops Postgres volume data for RabbitMQ/MinIO/etc.): `.\deploy\compose\down.ps1 -RemoveVolumes` then `.\up.ps1`.
 
-## Deferred pieces (P051–P055)
+## Deferred pieces (P055)
 
-Not in this scaffold:
+Still outside this Keycloak import:
 
-- MFA enforcement and realm tuning beyond the imported JSON
-- Local identity module / invite flows
-- Host JWT middleware and API authorization wiring (**P052**)
+- MFA enforcement and further realm tuning
+- `manage-users` on `service-account-govcloud-identity-admin` (grant it with the commands above; the realm JSON does not attach that role)
 
 ## Dev machine token (client credentials)
 

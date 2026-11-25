@@ -22,6 +22,11 @@
 | `Integrations:Correspondence` | `bool`؛ پیش‌فرض **`false`** | ارسال/دریافت مکاتبه از اتوماسیون اداری | درگاه `ICorrespondenceGateway` **no-op**؛ بدون شبیه‌سازی مکاتبه واقعی در تولید | ۱۹ | FR-DOC-04 |
 | `Features:DigitalSignature` | `bool`؛ پیش‌فرض **`false`** | امضای دیجیتال روی تأیید صورت‌وضعیت و پذیرش | `IApprovalSigner` بدون امضا، **fail-closed**؛ فراخوانی امضا خطا یا رد صریح می‌دهد، نه امضای جعلی | ۹ | WF-07 |
 | `Identity:ContractorInvitation:PostContractGraceDays` | `int`؛ پیش‌فرض **`0`**؛ بازه مجاز `0..90` | مهلت روزهای UTC پس از پایان قرارداد برای اعتبار دعوت پیمانکار؛ فقط با مقدار صریح پیکربندی کارفرما افزایش می‌یابد و روی دعوت در زمان صدور **snapshot** می‌شود | **`0`**: انقضا دقیقاً برابر پایان قرارداد؛ دعوت منقضی ورود نمی‌سازد (USR-02). خارج از بازه → شکست `ValidateOnStart` | ۵ | USR-02 |
+| `Identity:KeycloakAdmin:Enabled` | `bool`؛ پیش‌فرض **`false`** | پس از commit غیرفعال‌سازی محلی، کلاینت ادمین Keycloak نشست‌های موضوع را revoke می‌کند | **`false`**: `NoOpKeycloakSessionRevoker` بدون تماس شبکه (لاگ Debug). غیرفعال‌سازی محلی و رد JWT بعدی برقرار می‌ماند (USR-03). این پرچم به‌معنای تکمیل revoke واقعی نیست | ۵ | USR-03 |
+| `Identity:KeycloakAdmin:BaseUrl` | URL مطلق `http`/`https`؛ پیش‌فرض خالی | پایه Admin API، مثلاً `http://127.0.0.1:8080` | خالی یا `Enabled=false` → همان no-op. اگر `Enabled=true` و مقدار مطلق http/https نباشد، `ValidateOnStart` شکست می‌خورد | ۵ | USR-03 |
+| `Identity:KeycloakAdmin:Realm` | رشته؛ پیش‌فرض خالی | نام قلمرو، در Dev `govcloud` | با `Enabled=true` اجباری (حروف، رقم، `.` `-` `_`) | ۵ | USR-03 |
+| `Identity:KeycloakAdmin:ClientId` | رشته؛ پیش‌فرض خالی | کلاینت service account، پیشنهادی `govcloud-identity-admin` | با `Enabled=true` اجباری. این کلاینت نباید audienceی `govcloud-api` داشته باشد | ۵ | USR-03 |
+| `Identity:KeycloakAdmin:ClientSecret` | راز؛ هرگز در appsettings پر نمی‌شود | راز کلاینت ادمین از user-secrets یا متغیر محیط | با `Enabled=true` اجباری و بدون خط جدید. مقدار خالی هنگام خاموش بودن مجاز است | ۵ | USR-03 |
 
 ---
 

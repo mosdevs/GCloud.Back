@@ -133,6 +133,36 @@
       },
       "defaultClientScopes": ["basic", "acr", "govcloud-api-audience"],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "govcloud-identity-admin",
+      "name": "GovCloud Identity Admin",
+      "description": "Service account for revoking sessions after local account deactivation. Grant realm-management role manage-users to service-account-govcloud-identity-admin after import. This client is not an API audience.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KEYCLOAK_IDENTITY_ADMIN_CLIENT_SECRET}",
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false",
+        "standard.token.exchange.enabled": "false",
+        "use.refresh.tokens": "false",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "defaultClientScopes": ["basic", "roles"],
+      "optionalClientScopes": []
     }
   ],
   "clientScopes": [

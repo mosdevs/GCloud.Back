@@ -9,6 +9,8 @@ public static class IdentityErrors
     public const string ProgramScopeRequiredCode = "identity.program_scope_required";
     public const string DuplicateRoleAssignmentCode = "identity.duplicate_role_assignment";
     public const string AccountDisabledCode = "identity.account_disabled";
+    public const string AccountNotFoundCode = "identity.account_not_found";
+    public const string DeactivationReasonInvalidCode = "identity.deactivation_reason_invalid";
     public const string ScopePolicyInvalidCode = "identity.scope_policy_invalid";
     public const string InvitationExpiredCode = "identity.invitation_expired";
     public const string InvitationAlreadyExpiredCode = "identity.invitation_already_expired";
@@ -42,6 +44,12 @@ public static class IdentityErrors
 
     public static Error AccountDisabled() =>
         new(AccountDisabledCode, "حساب کاربری غیرفعال است.");
+
+    public static Error AccountNotFound() =>
+        new(AccountNotFoundCode, "حساب کاربری پیدا نشد.");
+
+    public static Error DeactivationReasonInvalid() =>
+        new(DeactivationReasonInvalidCode, "دلیل غیرفعال‌سازی بیش از حد مجاز طولانی است.");
 
     public static Error ScopePolicyInvalid() =>
         new(

@@ -17,6 +17,7 @@ On start, Keycloak imports realm **govcloud** from `deploy/compose/keycloak/impo
 
 - `KEYCLOAK_WEB_CLIENT_SECRET`
 - `KEYCLOAK_MACHINE_CLIENT_SECRET`
+- `KEYCLOAK_IDENTITY_ADMIN_CLIENT_SECRET` (service account `govcloud-identity-admin`; assign `manage-users` after import — see keycloak/README.md)
 
 See `deploy/compose/keycloak/README.md` for IGNORE_EXISTING behavior and how to wipe Keycloak state to re-import.
 

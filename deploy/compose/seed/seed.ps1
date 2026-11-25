@@ -37,7 +37,8 @@ foreach ($required in @(
         'KEYCLOAK_ADMIN',
         'KEYCLOAK_ADMIN_PASSWORD',
         'KEYCLOAK_WEB_CLIENT_SECRET',
-        'KEYCLOAK_MACHINE_CLIENT_SECRET'
+        'KEYCLOAK_MACHINE_CLIENT_SECRET',
+        'KEYCLOAK_IDENTITY_ADMIN_CLIENT_SECRET'
     )) {
     if (-not $values.ContainsKey($required) -or [string]::IsNullOrWhiteSpace($values[$required])) {
         Write-Error "Development seed expects $required in .env. Test/Production templates leave these empty."

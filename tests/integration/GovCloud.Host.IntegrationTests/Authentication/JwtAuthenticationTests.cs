@@ -87,6 +87,26 @@ public sealed class JwtAuthenticationTests(AuthenticationApiFactory factory)
     }
 
     [Fact]
+    public async Task USR03_still_valid_jwt_is_rejected_when_local_account_is_disabled()
+    {
+        var subject = $"usr03-{Guid.NewGuid():N}";
+        factory.Accounts.Set(subject, LocalAccountLookup.Disabled());
+
+        using var client = factory.CreateClient();
+        using var request = CreateAuthorizedRequest(HttpMethod.Post, ValidationRoute, factory.Keys.Mint(subject));
+        request.Content = JsonContent.Create(new { name = "نمونه" });
+        using var response = await client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        AssertPersianUnauthorized(body);
+        Assert.Contains("invalid_token", response.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(subject, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Disabled", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Query_exception_returns_401_without_sentinel()
     {
         var subject = $"throw-{Guid.NewGuid():N}";

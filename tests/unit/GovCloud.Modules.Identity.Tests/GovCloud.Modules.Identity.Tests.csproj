@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/modules/Identity/GovCloud.Modules.Identity.Domain/GovCloud.Modules.Identity.Domain.csproj" />
     <ProjectReference Include="../../../src/modules/Identity/GovCloud.Modules.Identity.Application/GovCloud.Modules.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Identity\GovCloud.Modules.Identity.Infrastructure\GovCloud.Modules.Identity.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

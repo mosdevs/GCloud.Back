@@ -85,7 +85,7 @@ public sealed class UserAccount : Entity
     }
 
     /// <summary>
-    /// Marks the local account disabled. Keycloak revoke/outbox events belong to P054.
+    /// Marks the local account disabled. Session revoke and the security outbox event are applied by account deactivation.
     /// </summary>
     public Result Disable()
     {

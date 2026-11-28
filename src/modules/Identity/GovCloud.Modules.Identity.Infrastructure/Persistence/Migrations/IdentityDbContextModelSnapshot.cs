@@ -366,6 +366,101 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RoleDelegation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<Guid>("DelegateeUserAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delegatee_user_account_id")
+                        .HasComment("تفویض‌گیرنده");
+
+                    b.Property<Guid>("DelegatorUserAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delegator_user_account_id")
+                        .HasComment("تفویض‌دهنده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at")
+                        .HasComment("پایان بازه تفویض");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason")
+                        .HasComment("دلیل تفویض");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("role_code")
+                        .HasComment("کد پایدار نقش در زمان تفویض");
+
+                    b.Property<Guid>("RoleDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_definition_id")
+                        .HasComment("شناسه تعریف نقش تفویض‌شده");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at")
+                        .HasComment("شروع بازه تفویض");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique();
+
+                    b.HasIndex("DelegateeUserAccountId");
+
+                    b.HasIndex("RoleDefinitionId");
+
+                    b.HasIndex("DelegatorUserAccountId", "DelegateeUserAccountId", "RoleDefinitionId", "StartsAt");
+
+                    b.ToTable("role_delegation", "identity", t =>
+                        {
+                            t.HasComment("تفویض نقش");
+
+                            t.HasCheckConstraint("ck_role_delegation_parties", "delegator_user_account_id <> delegatee_user_account_id");
+
+                            t.HasCheckConstraint("ck_role_delegation_range", "ends_at > starts_at");
+
+                            t.HasCheckConstraint("ck_role_delegation_reason", "char_length(btrim(reason)) > 0 AND char_length(reason) <= 500");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RolePermission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -524,6 +619,27 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         .WithMany("Assignments")
                         .HasForeignKey("UserAccountId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RoleDelegation", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Identity.Domain.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("DelegateeUserAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GovCloud.Modules.Identity.Domain.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("DelegatorUserAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GovCloud.Modules.Identity.Domain.RoleDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RoleDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

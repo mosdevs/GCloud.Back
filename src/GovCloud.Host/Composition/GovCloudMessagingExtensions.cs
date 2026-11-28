@@ -25,9 +25,11 @@ internal static class GovCloudMessagingExtensions
         services.AddMassTransit(bus =>
         {
             bus.SetKebabCaseEndpointNameFormatter();
-            bus.UsingRabbitMq((_, configurator) =>
+            bus.AddConsumer<ContractEndedConsumer>();
+            bus.UsingRabbitMq((context, configurator) =>
             {
                 configurator.Host(endpoint);
+                configurator.ConfigureEndpoints(context);
             });
         });
 

@@ -114,6 +114,11 @@ public static class IdentityErrors
     public const string MfaSubjectInvalidCode = "identity.mfa_subject_invalid";
     public const string MfaUserAbsentCode = "identity.mfa_user_absent";
     public const string PermissionCodeInvalidCode = "identity.permission_code_invalid";
+    public const string DelegationSamePartyCode = "identity.delegation_same_party";
+    public const string DelegationReasonInvalidCode = "identity.delegation_reason_invalid";
+    public const string DirectorySyncDisabledCode = "identity.directory_sync_disabled";
+    public const string DirectorySyncUnavailableCode = "identity.directory_sync_unavailable";
+    public const string ContractEndedIncompleteCode = "identity.contract_ended_incomplete";
 
     public static Error MachineRoleRequired() =>
         new(MachineRoleRequiredCode, "حساب سامانه‌ای فقط نقش حساب سامانه‌ای می‌گیرد.");
@@ -140,4 +145,25 @@ public static class IdentityErrors
         new(
             PermissionCodeInvalidCode,
             "کد مجوز نامعتبر است؛ باید با حرف کوچک و بخش‌های جدا شده با نقطه باشد و حداکثر ۱۰۰ نویسه داشته باشد.");
+
+    public static Error DelegationSameParty() =>
+        new(DelegationSamePartyCode, "تفویض‌دهنده و تفویض‌گیرنده نمی‌توانند یک نفر باشند.");
+
+    public static Error DelegationReasonInvalid() =>
+        new(DelegationReasonInvalidCode, "دلیل تفویض نامعتبر یا بیش از حد مجاز طولانی است.");
+
+    public static Error DirectorySyncDisabled() =>
+        new(
+            DirectorySyncDisabledCode,
+            "همگام‌سازی دایرکتوری خاموش است؛ یکپارچگی LDAP موکول است.");
+
+    public static Error DirectorySyncUnavailable() =>
+        new(
+            DirectorySyncUnavailableCode,
+            "درگاه همگام‌سازی دایرکتوری آماده است ولی پیاده‌سازی LDAP هنوز فعال نشده است.");
+
+    public static Error ContractEndedIncomplete() =>
+        new(
+            ContractEndedIncompleteCode,
+            "بستن دسترسی پیمانکار این قرارداد کامل نشد.");
 }

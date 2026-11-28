@@ -1,5 +1,6 @@
 using System.Net;
 using GovCloud.Modules.Identity.Application;
+using GovCloud.Modules.Identity.Infrastructure.DirectorySync;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +26,10 @@ public static class IdentityServiceCollectionExtensions
             .Bind(configuration.GetSection(KeycloakAdminOptions.SectionName))
             .ValidateOnStart();
 
+        services.AddOptions<LdapIntegrationOptions>()
+            .Bind(configuration.GetSection(LdapIntegrationOptions.SectionName));
+        AddDirectorySync(services, configuration);
+
         var connectionString = configuration.GetConnectionString("Primary");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -44,8 +49,24 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IContractorInvitationService, ContractorInvitationService>();
         services.AddScoped<IUserAccountDeactivationStore, EfUserAccountDeactivationStore>();
         services.AddScoped<IAccountDeactivationService, AccountDeactivationService>();
+        services.AddScoped<IContractEndedQuery, EfContractEndedQuery>();
+        services.AddScoped<IContractEndedHandler, ContractEndedHandler>();
         AddKeycloakAdmin(services, configuration);
         return services;
+    }
+
+    private static void AddDirectorySync(IServiceCollection services, IConfiguration configuration)
+    {
+        var ldapEnabled = configuration.GetValue($"{LdapIntegrationOptions.SectionName}:Ldap", false);
+        if (ldapEnabled)
+        {
+            // Real LDAP adapter is deferred (USR-05). Never fake a successful sync.
+            services.AddSingleton<IDirectorySync, UnimplementedDirectorySync>();
+        }
+        else
+        {
+            services.AddSingleton<IDirectorySync, NoOpDirectorySync>();
+        }
     }
 
     private static void AddKeycloakAdmin(IServiceCollection services, IConfiguration configuration)

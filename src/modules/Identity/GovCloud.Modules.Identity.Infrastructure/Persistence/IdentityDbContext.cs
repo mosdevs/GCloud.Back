@@ -25,6 +25,8 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
     public DbSet<ContractorInvitation> ContractorInvitations => Set<ContractorInvitation>();
 
+    public DbSet<RoleDelegation> RoleDelegations => Set<RoleDelegation>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -83,6 +85,55 @@ public sealed class IdentityDbContext : GovCloudDbContext
                 .HasMaxLength(32);
 
             entity.HasIndex(assignment => assignment.UserAccountId);
+        });
+
+        modelBuilder.Entity<RoleDelegation>(entity =>
+        {
+            entity.HasIndex(delegation => delegation.BusinessCode).IsUnique();
+            entity.HasIndex(delegation => new
+            {
+                delegation.DelegatorUserAccountId,
+                delegation.DelegateeUserAccountId,
+                delegation.RoleDefinitionId,
+                delegation.StartsAt,
+            });
+
+            entity.Property(delegation => delegation.RoleCode).HasMaxLength(100);
+            entity.Property(delegation => delegation.Reason).HasMaxLength(RoleDelegation.MaxReasonLength);
+
+            entity.HasOne<UserAccount>()
+                .WithMany()
+                .HasForeignKey(delegation => delegation.DelegatorUserAccountId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.HasOne<UserAccount>()
+                .WithMany()
+                .HasForeignKey(delegation => delegation.DelegateeUserAccountId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.HasOne<RoleDefinition>()
+                .WithMany()
+                .HasForeignKey(delegation => delegation.RoleDefinitionId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.ToTable(
+                table =>
+                {
+                    table.HasCheckConstraint(
+                        "ck_role_delegation_range",
+                        "ends_at > starts_at");
+
+                    table.HasCheckConstraint(
+                        "ck_role_delegation_parties",
+                        "delegator_user_account_id <> delegatee_user_account_id");
+
+                    table.HasCheckConstraint(
+                        "ck_role_delegation_reason",
+                        "char_length(btrim(reason)) > 0 AND char_length(reason) <= 500");
+                });
         });
 
         modelBuilder.Entity<ContractorInvitation>(entity =>

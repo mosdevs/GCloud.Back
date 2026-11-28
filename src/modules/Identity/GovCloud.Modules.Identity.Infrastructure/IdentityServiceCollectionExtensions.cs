@@ -1,5 +1,7 @@
 using System.Net;
 using GovCloud.Modules.Identity.Application;
+using GovCloud.Modules.Identity.Application.Authorization;
+using GovCloud.Modules.Identity.Contracts;
 using GovCloud.Modules.Identity.Infrastructure.DirectorySync;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +31,9 @@ public static class IdentityServiceCollectionExtensions
         services.AddOptions<LdapIntegrationOptions>()
             .Bind(configuration.GetSection(LdapIntegrationOptions.SectionName));
         AddDirectorySync(services, configuration);
+
+        // In-memory matrix. Registered even when the Identity database is not configured.
+        services.AddSingleton<IAuthorizationDecision, AuthorizationDecisionService>();
 
         var connectionString = configuration.GetConnectionString("Primary");
         if (string.IsNullOrWhiteSpace(connectionString))

@@ -1,0 +1,22 @@
+namespace GovCloud.Modules.Identity.Contracts;
+
+/// <summary>
+/// Central allow or deny for an action on a resource (plan stage 6, ACC-01, P060).
+/// Implementations use the supplied assignments and the requirements matrix.
+/// They do not read JWT role claims, and controllers must not branch on role codes.
+/// An HTTP boundary should answer every denial with a generic forbidden response; the stable code is for logs, not for clients.
+/// Row-level security is P061. Classification, financial field redaction, and confidential export are P062.
+/// Expiring extra access and the auditor mission window are P063.
+/// </summary>
+public interface IAuthorizationDecision
+{
+    /// <summary>
+    /// Allow only when one supplied assignment grants the action for the resource attributes.
+    /// A null subject, an empty user id, or an inactive subject is denied.
+    /// A starred assignment with no scope ids is denied. The default is deny.
+    /// </summary>
+    AuthorizationDecision Authorize(
+        AuthorizationSubject? subject,
+        AuthorizationAction action,
+        AuthorizationResource resource);
+}

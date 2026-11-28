@@ -4,7 +4,9 @@ using GovCloud.SharedKernel.Time;
 namespace GovCloud.Modules.Identity.Domain;
 
 /// <summary>
-/// Seed catalog for permission definitions and the P055 workflow.approve grants (plan stage 5).
+/// Seed catalog for permission definitions and the P055 workflow.approve role link (plan stage 5).
+/// That link is who may ever approve, for MFA. It is not the resource matrix.
+/// P060 allow and deny uses AuthorizationMatrix in the Identity Application project and does not read these rows.
 /// </summary>
 public static class PermissionCatalog
 {

@@ -17,6 +17,10 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
     public DbSet<RoleDefinition> RoleDefinitions => Set<RoleDefinition>();
 
+    public DbSet<PermissionDefinition> PermissionDefinitions => Set<PermissionDefinition>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
 
     public DbSet<ContractorInvitation> ContractorInvitations => Set<ContractorInvitation>();
@@ -41,6 +45,30 @@ public sealed class IdentityDbContext : GovCloudDbContext
             entity.HasIndex(role => role.BusinessCode).IsUnique();
             entity.Ignore(role => role.Code);
             entity.Ignore(role => role.AllowedScopeKinds);
+        });
+
+        modelBuilder.Entity<PermissionDefinition>(entity =>
+        {
+            entity.HasIndex(permission => permission.BusinessCode).IsUnique();
+            entity.Ignore(permission => permission.Code);
+        });
+
+        modelBuilder.Entity<RolePermission>(entity =>
+        {
+            entity.HasIndex(grant => grant.BusinessCode).IsUnique();
+            entity.HasIndex(grant => new { grant.RoleDefinitionId, grant.PermissionDefinitionId }).IsUnique();
+
+            entity.HasOne<RoleDefinition>()
+                .WithMany()
+                .HasForeignKey(grant => grant.RoleDefinitionId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.HasOne<PermissionDefinition>()
+                .WithMany()
+                .HasForeignKey(grant => grant.PermissionDefinitionId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
         });
 
         modelBuilder.Entity<RoleAssignment>(entity =>

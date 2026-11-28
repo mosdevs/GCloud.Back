@@ -3,6 +3,7 @@ using GovCloud.Modules.Identity.Domain;
 using GovCloud.SharedKernel.Messaging;
 using GovCloud.SharedKernel.Results;
 using GovCloud.SharedKernel.Time;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GovCloud.Modules.Identity.Tests;
 
@@ -16,8 +17,9 @@ public sealed class ContractorInvitationServiceTests
     [Fact]
     public async Task Issue_with_past_contract_end_and_grace_zero_does_not_touch_store()
     {
+        var mfa = new RecordingMfa();
         var store = new FakeStore();
-        var service = CreateService(store, graceDays: 0, role: ContractorRole());
+        var service = CreateService(store, graceDays: 0, role: ContractorRole(), mfa: mfa);
 
         var result = await service.IssueAsync(
             new IssueContractorInvitation(
@@ -32,6 +34,7 @@ public sealed class ContractorInvitationServiceTests
 
         Assert.Equal(IdentityErrors.InvitationAlreadyExpiredCode, result.Error.Code);
         Assert.Equal(0, store.IssuedCount);
+        Assert.Equal(0, mfa.Calls);
     }
 
     [Fact]
@@ -195,16 +198,132 @@ public sealed class ContractorInvitationServiceTests
         Assert.DoesNotContain("\"token\"", store.LastRevokedMessage.Payload, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Issue_mfa_failure_does_not_commit()
+    {
+        var mfa = new RecordingMfa { Failure = IdentityErrors.MfaMarkerUnavailable() };
+        var store = new FakeStore(mfa);
+        var service = CreateService(store, graceDays: 0, role: ContractorRole(), mfa: mfa);
+
+        var result = await service.IssueAsync(
+            new IssueContractorInvitation(
+                ActorId,
+                ContractId,
+                Instant.FromUtc(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)),
+                "نامه-عامل",
+                "پیمانکار",
+                "kc-mfa-fail",
+                null),
+            CancellationToken.None);
+
+        Assert.Equal(IdentityErrors.MfaMarkerUnavailableCode, result.Error.Code);
+        Assert.Equal(0, store.IssuedCount);
+        Assert.Equal(1, mfa.Calls);
+        Assert.Equal(AccountKind.Human, mfa.LastKind);
+        Assert.True(mfa.LastRequired);
+        Assert.Equal(-1, store.CallsAtIssueCommit);
+    }
+
+    [Fact]
+    public async Task Issue_marks_mfa_required_before_commit()
+    {
+        var mfa = new RecordingMfa();
+        var store = new FakeStore(mfa);
+        var service = CreateService(store, graceDays: 0, role: ContractorRole(), mfa: mfa);
+
+        var result = await service.IssueAsync(
+            new IssueContractorInvitation(
+                ActorId,
+                ContractId,
+                Instant.FromUtc(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)),
+                "نامه-نشان",
+                "پیمانکار",
+                "kc-mfa-order",
+                null),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, store.CallsAtIssueCommit);
+        Assert.True(mfa.LastRequired);
+        Assert.Equal("kc-mfa-order", mfa.LastSubject);
+    }
+
+    [Fact]
+    public async Task Accept_syncs_mfa_required_after_commit()
+    {
+        var mfa = new RecordingMfa();
+        var store = new FakeStore(mfa);
+        var service = CreateService(store, graceDays: 0, role: ContractorRole(), mfa: mfa);
+        var issued = await service.IssueAsync(
+            new IssueContractorInvitation(
+                ActorId,
+                ContractId,
+                Instant.FromUtc(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)),
+                "نامه-پذیرش-عامل",
+                "پیمانکار",
+                "kc-mfa-accept",
+                null),
+            CancellationToken.None);
+        Assert.True(issued.IsSuccess);
+
+        var accepted = await service.AcceptAsync(
+            new AcceptContractorInvitation(issued.Value.PlaintextToken, null),
+            CancellationToken.None);
+
+        Assert.True(accepted.IsSuccess);
+        var account = store.LastAcceptanceDecision!.Account!;
+        Assert.True(account.RequiresMfa());
+        Assert.Equal(1, store.CallsAtAcceptanceCommit);
+        Assert.Equal(2, mfa.Calls);
+        Assert.True(mfa.LastRequired);
+        Assert.Equal(AccountKind.Human, mfa.LastKind);
+        Assert.Equal("kc-mfa-accept", mfa.LastSubject);
+    }
+
+    [Fact]
+    public async Task Accept_mfa_failure_returns_marker_failed_and_leaves_account()
+    {
+        var mfa = new RecordingMfa();
+        var store = new FakeStore(mfa);
+        var service = CreateService(store, graceDays: 0, role: ContractorRole(), mfa: mfa);
+        var issued = await service.IssueAsync(
+            new IssueContractorInvitation(
+                ActorId,
+                ContractId,
+                Instant.FromUtc(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)),
+                "نامه-پذیرش-شکست",
+                "پیمانکار",
+                "kc-mfa-accept-fail",
+                null),
+            CancellationToken.None);
+        Assert.True(issued.IsSuccess);
+
+        mfa.Failure = IdentityErrors.MfaUserAbsent();
+        var accepted = await service.AcceptAsync(
+            new AcceptContractorInvitation(issued.Value.PlaintextToken, null),
+            CancellationToken.None);
+
+        Assert.Equal(IdentityErrors.MfaMarkerFailedCode, accepted.Error.Code);
+        Assert.Equal(AcceptanceDecisionKind.Succeed, store.LastAcceptanceDecision!.Kind);
+        var account = store.LastAcceptanceDecision.Account;
+        Assert.NotNull(account);
+        Assert.Equal(AccountStatus.Active, account.Status);
+        Assert.True(account.RequiresMfa());
+    }
+
     private ContractorInvitationService CreateService(
         FakeStore store,
         int graceDays,
         RoleDefinition? role,
-        IClock? clock = null) =>
+        IClock? clock = null,
+        RecordingMfa? mfa = null) =>
         new(
             clock ?? _clock,
             new FixedGracePolicy(graceDays),
             new FixedRoleQuery(role),
-            store);
+            store,
+            mfa ?? new RecordingMfa(),
+            NullLogger<ContractorInvitationService>.Instance);
 
     private RoleDefinition ContractorRole() =>
         RoleDefinition.Create(
@@ -226,12 +345,46 @@ public sealed class ContractorInvitationServiceTests
             Task.FromResult(role is not null && role.Code == code ? role : null);
     }
 
+    private sealed class RecordingMfa : IMfaEnrollmentSync
+    {
+        public int Calls { get; private set; }
+
+        public AccountKind LastKind { get; private set; }
+
+        public string? LastSubject { get; private set; }
+
+        public bool? LastRequired { get; private set; }
+
+        public Error? Failure { get; set; }
+
+        public Task<Result> ApplyAsync(
+            AccountKind kind,
+            string keycloakSubjectId,
+            bool mfaRequired,
+            CancellationToken cancellationToken)
+        {
+            Calls++;
+            LastKind = kind;
+            LastSubject = keycloakSubjectId;
+            LastRequired = mfaRequired;
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Failure is { } error ? Result.Failure(error) : Result.Success());
+        }
+    }
+
     private sealed class FakeStore : IContractorInvitationStore
     {
+        private readonly RecordingMfa? _mfa;
         private readonly Dictionary<Guid, ContractorInvitation> _byId = new();
         private readonly Dictionary<string, ContractorInvitation> _byHash = new(StringComparer.Ordinal);
 
+        public FakeStore(RecordingMfa? mfa = null) => _mfa = mfa;
+
         public int IssuedCount { get; private set; }
+
+        public int CallsAtIssueCommit { get; private set; } = -1;
+
+        public int CallsAtAcceptanceCommit { get; private set; } = -1;
 
         public int AcceptanceCalls { get; private set; }
 
@@ -246,6 +399,7 @@ public sealed class ContractorInvitationServiceTests
             OutboxMessage letter,
             CancellationToken cancellationToken)
         {
+            CallsAtIssueCommit = _mfa?.Calls ?? -1;
             _byId[invitation.Id] = invitation;
             _byHash[Convert.ToHexString(invitation.TokenHash)] = invitation;
             LastIssuedMessage = letter;
@@ -258,6 +412,7 @@ public sealed class ContractorInvitationServiceTests
             Func<ContractorInvitation, AcceptanceDecision> decide,
             CancellationToken cancellationToken)
         {
+            CallsAtAcceptanceCommit = _mfa?.Calls ?? -1;
             AcceptanceCalls++;
             if (!_byHash.TryGetValue(Convert.ToHexString(tokenHash), out var invitation))
             {

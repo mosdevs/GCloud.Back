@@ -1,6 +1,7 @@
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.SharedKernel.Results;
 using GovCloud.SharedKernel.Time;
+using Microsoft.Extensions.Logging;
 
 namespace GovCloud.Modules.Identity.Application;
 
@@ -8,7 +9,9 @@ public sealed class ContractorInvitationService(
     IClock clock,
     IContractorInvitationGracePolicy gracePolicy,
     IRoleDefinitionByCodeQuery roleDefinitionByCodeQuery,
-    IContractorInvitationStore store) : IContractorInvitationService
+    IContractorInvitationStore store,
+    IMfaEnrollmentSync mfaEnrollment,
+    ILogger<ContractorInvitationService> logger) : IContractorInvitationService
 {
     public async Task<Result<IssuedContractorInvitation>> IssueAsync(
         IssueContractorInvitation command,
@@ -31,6 +34,19 @@ public sealed class ContractorInvitationService(
         }
 
         var (invitation, plaintext) = issued.Value;
+        var marked = await mfaEnrollment.ApplyAsync(
+            AccountKind.Human,
+            invitation.KeycloakSubjectId,
+            mfaRequired: true,
+            cancellationToken);
+        if (marked.IsFailure)
+        {
+            logger.LogWarning(
+                "MFA enrollment failed before contractor invitation was committed. Outcome={Outcome}",
+                marked.Error.Code);
+            return Result.Failure<IssuedContractorInvitation>(marked.Error);
+        }
+
         var letter = ContractorInvitationOutboxFactory.Issued(invitation, plaintext, command.TraceId, clock);
         var commit = await store.CommitIssuedAsync(invitation, letter, cancellationToken);
         if (commit.IsFailure)
@@ -64,13 +80,15 @@ public sealed class ContractorInvitationService(
             return Result.Failure<AcceptedContractorInvitation>(IdentityErrors.ContractorRoleMissing());
         }
 
-        return await store.CommitAcceptanceAsync(
+        UserAccount? acceptedAccount = null;
+        var committed = await store.CommitAcceptanceAsync(
             tokenHash,
             invitation =>
             {
                 var accept = invitation.Accept(clock, role);
                 if (accept.IsSuccess)
                 {
+                    acceptedAccount = accept.Value;
                     var acceptedMessage = ContractorInvitationOutboxFactory.Accepted(
                         invitation,
                         accept.Value.Id,
@@ -94,6 +112,30 @@ public sealed class ContractorInvitationService(
                 return AcceptanceDecision.Fail(accept.Error);
             },
             cancellationToken);
+        if (committed.IsFailure)
+        {
+            return committed;
+        }
+
+        if (acceptedAccount is null)
+        {
+            throw new InvalidOperationException("Accepted contractor invitation did not produce a user account.");
+        }
+
+        var marked = await mfaEnrollment.ApplyAsync(
+            acceptedAccount.Kind,
+            acceptedAccount.KeycloakSubjectId,
+            acceptedAccount.RequiresMfa(),
+            cancellationToken);
+        if (marked.IsFailure)
+        {
+            logger.LogWarning(
+                "MFA enrollment failed after contractor acceptance was committed. Outcome={Outcome}",
+                IdentityErrors.MfaMarkerFailedCode);
+            return Result.Failure<AcceptedContractorInvitation>(IdentityErrors.MfaMarkerFailed());
+        }
+
+        return committed;
     }
 
     public async Task<Result> RevokeAsync(

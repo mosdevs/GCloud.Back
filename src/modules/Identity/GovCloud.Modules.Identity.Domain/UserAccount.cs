@@ -119,10 +119,29 @@ public sealed class UserAccount : Entity
             return Result.Failure(IdentityErrors.AccountDisabled());
         }
 
+        if (Kind == AccountKind.Machine
+            && !string.Equals(role.Code, WellKnownRoleCodes.MachineAccount, StringComparison.Ordinal))
+        {
+            return Result.Failure(IdentityErrors.MachineRoleRequired());
+        }
+
+        if (Kind == AccountKind.Human
+            && string.Equals(role.Code, WellKnownRoleCodes.MachineAccount, StringComparison.Ordinal))
+        {
+            return Result.Failure(IdentityErrors.MachineRoleForbidden());
+        }
+
         var assignment = RoleAssignment.Create(clock, actorId, Id, role, scopeKind, scopeIds);
         if (assignment.IsFailure)
         {
             return Result.Failure(assignment.Error);
+        }
+
+        if (Kind == AccountKind.Machine
+            && assignment.Value.ScopeKind == ScopeKind.Subproject
+            && assignment.Value.ScopeIds.Count > 1)
+        {
+            return Result.Failure(IdentityErrors.MachineSubprojectSpan());
         }
 
         if (_assignments.Any(existing => existing.RoleDefinitionId == assignment.Value.RoleDefinitionId))
@@ -146,4 +165,18 @@ public sealed class UserAccount : Entity
         Status == AccountStatus.Active
         && !IsDeleted
         && _assignments.Any(a => a.CoversScope(scopeKind, scopeId));
+
+    /// <summary>
+    /// Interactive browser login is for humans only. Machine accounts use client credentials.
+    /// </summary>
+    public bool AllowsInteractiveLogin => Kind == AccountKind.Human;
+
+    /// <summary>
+    /// Inbox participation is stage 9. Machine accounts never join a human work queue.
+    /// </summary>
+    public bool CanParticipateInInbox() =>
+        Kind == AccountKind.Human && Status == AccountStatus.Active && !IsDeleted;
+
+    public bool RequiresMfa() =>
+        MfaRequirement.AccountRequiresMfa(Kind, _assignments.Select(a => a.RoleCode));
 }

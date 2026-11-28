@@ -4,6 +4,7 @@
   "displayName": "GovCloud",
   "displayNameHtml": "GovCloud",
   "enabled": true,
+  "browserFlow": "govcloud-browser",
   "sslRequired": "external",
   "registrationAllowed": false,
   "registrationEmailAsUsername": false,
@@ -58,13 +59,34 @@
   "refreshTokenMaxReuse": 0,
   "defaultSignatureAlgorithm": "RS256",
   "requiredCredentials": ["password"],
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA256",
+  "otpPolicyInitialCounter": 0,
+  "otpPolicyDigits": 6,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyPeriod": 30,
+  "otpPolicyCodeReusable": false,
   "eventsEnabled": true,
   "eventsExpiration": 2592000,
   "eventsListeners": ["jboss-logging"],
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": false,
   "attributes": {
-    "realmReusableOtpCode": "false"
+    "realmReusableOtpCode": "false",
+    "userProfileEnabled": "true"
+  },
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"govcloud.mfa\",\"displayName\":\"GovCloud MFA marker\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":true}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}],\"unmanagedAttributePolicy\":\"ADMIN_EDIT\"}"
+          ]
+        }
+      }
+    ]
   },
   "clients": [
     {
@@ -100,6 +122,9 @@
         "standard.token.exchange.enabled": "false",
         "use.refresh.tokens": "true",
         "post.logout.redirect.uris": "http://127.0.0.1:5204/*##http://localhost:5204/*"
+      },
+      "authenticationFlowBindingOverrides": {
+        "browser": "govcloud-browser"
       },
       "defaultClientScopes": ["basic", "web-origins", "acr", "profile", "email", "govcloud-api-audience"],
       "optionalClientScopes": []
@@ -137,7 +162,7 @@
     {
       "clientId": "govcloud-identity-admin",
       "name": "GovCloud Identity Admin",
-      "description": "Service account for revoking sessions after local account deactivation. Grant realm-management role manage-users to service-account-govcloud-identity-admin after import. This client is not an API audience.",
+      "description": "Service account for session revoke (P054) and the govcloud.mfa user attribute (P055). Grant realm-management role manage-users to service-account-govcloud-identity-admin after import. This client is not an API audience.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -187,6 +212,94 @@
             "introspection.token.claim": "true",
             "id.token.claim": "false"
           }
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "id": "govcloud-mfa-attribute",
+      "alias": "govcloud-mfa-attribute",
+      "config": {
+        "attribute_name": "govcloud.mfa",
+        "attribute_expected_value": "required",
+        "include_group_attributes": "false",
+        "not": "false",
+        "regex": "false"
+      }
+    }
+  ],
+  "authenticationFlows": [
+    {
+      "id": "govcloud-browser",
+      "alias": "govcloud-browser",
+      "description": "Cookie or username/password, then OTP when govcloud.mfa=required.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "flowAlias": "govcloud-browser-forms",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "govcloud-browser-forms",
+      "alias": "govcloud-browser-forms",
+      "description": "Username and password, then the conditional OTP subflow.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "flowAlias": "govcloud-browser-conditional-otp",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "govcloud-browser-conditional-otp",
+      "alias": "govcloud-browser-conditional-otp",
+      "description": "OTP is required only when govcloud.mfa equals required.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-attribute",
+          "authenticatorConfig": "govcloud-mfa-attribute",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false
         }
       ]
     }

@@ -25,7 +25,9 @@ public sealed class IdentityModuleMigrations : IModuleMigrations
         await strategy.ExecuteAsync(async () =>
         {
             await context.Database.MigrateAsync(cancellationToken);
-            await IdentityRoleSeeder.EnsureDefaultsAsync(context, new SystemClock(), cancellationToken);
+            var clock = new SystemClock();
+            await IdentityRoleSeeder.EnsureDefaultsAsync(context, clock, cancellationToken);
+            await IdentityPermissionSeeder.EnsureDefaultsAsync(context, clock, cancellationToken);
         });
     }
 }

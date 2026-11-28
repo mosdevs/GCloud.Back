@@ -1,6 +1,7 @@
 using GovCloud.Modules.Identity.Application;
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
+using GovCloud.SharedKernel.Results;
 using GovCloud.SharedKernel.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -246,7 +247,23 @@ public sealed class ContractorInvitationPersistenceTests(PersistencePostgresFixt
             clock,
             new FixedGracePolicy(0),
             new RoleDefinitionByCodeQuery(context),
-            store);
+            store,
+            new SucceedingMfaEnrollment(),
+            NullLogger<ContractorInvitationService>.Instance);
+    }
+
+    private sealed class SucceedingMfaEnrollment : IMfaEnrollmentSync
+    {
+        public Task<Result> ApplyAsync(
+            AccountKind kind,
+            string keycloakSubjectId,
+            bool mfaRequired,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(keycloakSubjectId);
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Result.Success());
+        }
     }
 
     private IdentityDbContext CreateContext()

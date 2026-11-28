@@ -105,4 +105,39 @@ public static class IdentityErrors
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
         return new Error(InvitationFieldInvalidCode, $"فیلد «{fieldName}» نامعتبر است.");
     }
+
+    public const string MachineRoleRequiredCode = "identity.machine_role_required";
+    public const string MachineRoleForbiddenCode = "identity.machine_role_forbidden";
+    public const string MachineSubprojectSpanCode = "identity.machine_subproject_span";
+    public const string MfaMarkerUnavailableCode = "identity.mfa_marker_unavailable";
+    public const string MfaMarkerFailedCode = "identity.mfa_marker_failed";
+    public const string MfaSubjectInvalidCode = "identity.mfa_subject_invalid";
+    public const string MfaUserAbsentCode = "identity.mfa_user_absent";
+    public const string PermissionCodeInvalidCode = "identity.permission_code_invalid";
+
+    public static Error MachineRoleRequired() =>
+        new(MachineRoleRequiredCode, "حساب سامانه‌ای فقط نقش حساب سامانه‌ای می‌گیرد.");
+
+    public static Error MachineRoleForbidden() =>
+        new(MachineRoleForbiddenCode, "نقش حساب سامانه‌ای برای حساب انسانی مجاز نیست.");
+
+    public static Error MachineSubprojectSpan() =>
+        new(MachineSubprojectSpanCode, "حساب سامانه‌ای نمی‌تواند بیش از یک زیرپروژه در یک تخصیص داشته باشد.");
+
+    public static Error MfaMarkerUnavailable() =>
+        new(MfaMarkerUnavailableCode, "نشان عامل دوم Keycloak در دسترس نیست.");
+
+    public static Error MfaMarkerFailed() =>
+        new(MfaMarkerFailedCode, "ثبت نشان عامل دوم در Keycloak ناموفق بود.");
+
+    public static Error MfaSubjectInvalid() =>
+        new(MfaSubjectInvalidCode, "شناسه موضوع Keycloak برای نشان عامل دوم معتبر نیست.");
+
+    public static Error MfaUserAbsent() =>
+        new(MfaUserAbsentCode, "کاربر Keycloak برای نشان عامل دوم پیدا نشد.");
+
+    public static Error PermissionCodeInvalid() =>
+        new(
+            PermissionCodeInvalidCode,
+            "کد مجوز نامعتبر است؛ باید با حرف کوچک و بخش‌های جدا شده با نقطه باشد و حداکثر ۱۰۰ نویسه داشته باشد.");
 }

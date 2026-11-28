@@ -44,21 +44,33 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IContractorInvitationService, ContractorInvitationService>();
         services.AddScoped<IUserAccountDeactivationStore, EfUserAccountDeactivationStore>();
         services.AddScoped<IAccountDeactivationService, AccountDeactivationService>();
-        AddKeycloakSessionRevoker(services, configuration);
+        AddKeycloakAdmin(services, configuration);
         return services;
     }
 
-    private static void AddKeycloakSessionRevoker(IServiceCollection services, IConfiguration configuration)
+    private static void AddKeycloakAdmin(IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection(KeycloakAdminOptions.SectionName);
         var enabled = bool.TryParse(section["Enabled"], out var parsed) && parsed;
         if (!enabled || string.IsNullOrWhiteSpace(section["BaseUrl"]))
         {
             services.AddSingleton<IKeycloakSessionRevoker, NoOpKeycloakSessionRevoker>();
-            return;
+            services.AddSingleton<IKeycloakMfaMarker, DisabledKeycloakMfaMarker>();
+        }
+        else
+        {
+            AddKeycloakAdminHttpClient<IKeycloakSessionRevoker, KeycloakAdminSessionRevoker>(services);
+            AddKeycloakAdminHttpClient<IKeycloakMfaMarker, KeycloakAdminMfaMarker>(services);
         }
 
-        services.AddHttpClient<IKeycloakSessionRevoker, KeycloakAdminSessionRevoker>(client =>
+        services.AddScoped<IMfaEnrollmentSync, KeycloakMfaEnrollmentSync>();
+    }
+
+    private static void AddKeycloakAdminHttpClient<TClient, TImplementation>(IServiceCollection services)
+        where TClient : class
+        where TImplementation : class, TClient
+    {
+        services.AddHttpClient<TClient, TImplementation>(client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(10);
                 client.MaxResponseContentBufferSize = 1024 * 1024;

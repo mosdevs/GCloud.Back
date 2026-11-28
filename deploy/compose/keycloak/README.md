@@ -9,7 +9,7 @@ Development Keycloak imports the **govcloud** realm from `import/govcloud-realm.
 | Realm id | `govcloud` |
 | Interactive client | `govcloud-web` — Authorization Code + PKCE (confidential) |
 | Machine client | `govcloud-machine` — Client Credentials only (service account) |
-| Identity admin client | `govcloud-identity-admin` — Client Credentials only, for session revoke after local deactivation (P054). Not an API audience |
+| Identity admin client | `govcloud-identity-admin` — Client Credentials only, for session revoke (P054) and the `govcloud.mfa` attribute (P055). Not an API audience |
 | API audience (JWT) | `govcloud-api` — via client scope `govcloud-api-audience` for Host JWT validation (piece **P052**) |
 
 Business roles and authorization remain in the local identity schema (piece **P051**), not in Keycloak realm roles beyond defaults.
@@ -39,7 +39,7 @@ docker compose -f compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh add-role
 
 Load those two variables into the PowerShell session from `.env` first. Do not commit the password. The Host setting `Identity:KeycloakAdmin:Enabled` stays **false** until this client can call the Admin API. With the flag false, local deactivation still rejects the next API JWT; Keycloak sessions are not revoked.
 
-An existing **govcloud** realm is not updated on container restart. Recreate the Keycloak database to import this client.
+An existing **govcloud** realm is not updated on container restart. Recreate the Keycloak database to import this client. The same `manage-users` role lets the Host write `govcloud.mfa` (P055).
 
 ## Import behavior
 
@@ -59,12 +59,25 @@ docker compose -f compose.yaml up -d --force-recreate keycloak
 
 Full wipe (also drops Postgres volume data for RabbitMQ/MinIO/etc.): `.\deploy\compose\down.ps1 -RemoveVolumes` then `.\up.ps1`.
 
-## Deferred pieces (P055)
+## MFA for external and approver users (P055)
 
-Still outside this Keycloak import:
+The imported realm sets `browserFlow` to `govcloud-browser`. That flow is cookie or username/password, then subflow `govcloud-browser-conditional-otp`. OTP is required only when the user attribute `govcloud.mfa` equals `required` (`conditional-user-attribute`: `include_group_attributes=false`, `not=false`, `regex=false`). The OTP policy is TOTP, HmacSHA256, 6 digits, 30 seconds.
 
-- MFA enforcement and further realm tuning
-- `manage-users` on `service-account-govcloud-identity-admin` (grant it with the commands above; the realm JSON does not attach that role)
+Keycloak 26 user profile ignores undeclared attributes by default. The realm import therefore registers `govcloud.mfa` on the declarative user profile (admin view/edit only) and sets `unmanagedAttributePolicy` to `ADMIN_EDIT`. Without that, Admin API writes of `govcloud.mfa` are dropped and browser login issues a code after password alone.
+
+`govcloud-web` binds that browser flow. `govcloud-machine` stays non-interactive: standard flow, implicit flow, and direct access grants stay off, and it has no browser-flow override.
+
+The Host sets `govcloud.mfa=required` when a contractor invitation is issued, then revokes existing sessions so a password-only session cannot continue. With `Identity:KeycloakAdmin:Enabled` false (the default until `manage-users` is granted), that marker is unavailable and invitation issue fails closed with `identity.mfa_marker_unavailable`. It does not store an invitation that could log in without a second factor.
+
+An existing **govcloud** realm is not updated on restart (`IGNORE_EXISTING`). Re-import with the database recreate steps above before expecting this flow.
+
+```powershell
+.\deploy\compose\keycloak\verify-mfa-denial.ps1
+```
+
+The script creates a temporary user with `govcloud.mfa=required` and no OTP credential, walks the browser login, and passes only when Keycloak does not issue an authorization code. It deletes the user afterward and does not print passwords or tokens. Exit code 2 means Keycloak was not reachable.
+
+`manage-users` on `service-account-govcloud-identity-admin` is still granted with the commands above. The realm JSON does not attach that role.
 
 ## Dev machine token (client credentials)
 

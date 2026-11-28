@@ -175,6 +175,56 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.PermissionDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("display_name")
+                        .HasComment("نام نمایشی");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique();
+
+                    b.ToTable("permission_definition", "identity", t =>
+                        {
+                            t.HasComment("تعریف مجوز");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RoleAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -316,6 +366,77 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RolePermission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<string>("PermissionCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("permission_code")
+                        .HasComment("کد پایدار مجوز در زمان اعطا");
+
+                    b.Property<Guid>("PermissionDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("permission_definition_id")
+                        .HasComment("شناسه تعریف مجوز");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role_code")
+                        .HasComment("کد پایدار نقش در زمان اعطا");
+
+                    b.Property<Guid>("RoleDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_definition_id")
+                        .HasComment("شناسه تعریف نقش");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique();
+
+                    b.HasIndex("PermissionDefinitionId");
+
+                    b.HasIndex("RoleDefinitionId", "PermissionDefinitionId")
+                        .IsUnique();
+
+                    b.ToTable("role_permission", "identity", t =>
+                        {
+                            t.HasComment("اعطای مجوز به نقش");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.UserAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -403,6 +524,21 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         .WithMany("Assignments")
                         .HasForeignKey("UserAccountId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.RolePermission", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Identity.Domain.PermissionDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GovCloud.Modules.Identity.Domain.RoleDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RoleDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

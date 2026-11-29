@@ -11,9 +11,10 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// <see cref="ClassifiedRecordAccess"/>; amount omission is <see cref="FinancialFieldAccess"/>.
 /// Export of a confidential resource is matched to <see cref="AuthorizationAction.ExportConfidential"/>
 /// and does not follow <see cref="AuthorizationAction.Export"/>. Neither export action is in the base matrix.
-/// P063 does not run here (no expiring extra grant, and the auditor mission window is not applied —
-/// an auditor with a program assignment may view). Organization is not an attribute yet.
-/// This call is not an audit event (P071).
+/// Expiring extra access is applied only when <see cref="AuthorizationSubjectComposer"/> has already copied
+/// the grants that are active at the decision time. An auditor assignment is skipped unless
+/// <see cref="AuthorizationSubject.AuditorMissionActive"/> is true (half-open mission window).
+/// Organization is not an attribute yet. This call is not an audit event (P071).
 /// </summary>
 public sealed class AuthorizationDecisionService : IAuthorizationDecision
 {
@@ -58,6 +59,12 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
             }
 
             if (!RoleFitsAccount(subject.Kind, assignment.RoleCode))
+            {
+                continue;
+            }
+
+            if (string.Equals(assignment.RoleCode, WellKnownRoleCodes.Auditor, StringComparison.Ordinal)
+                && !subject.AuditorMissionActive)
             {
                 continue;
             }

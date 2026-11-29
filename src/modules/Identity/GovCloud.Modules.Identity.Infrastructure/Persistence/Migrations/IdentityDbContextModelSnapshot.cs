@@ -24,6 +24,182 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.AdditionalAccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at")
+                        .HasComment("انقضای دسترسی اضافه");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason")
+                        .HasComment("دلیل دسترسی اضافه");
+
+                    b.Property<bool>("RequiresExplicitScope")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_explicit_scope")
+                        .HasComment("آیا نقش در زمان اعطا ستاره‌دار بوده است");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("role_code")
+                        .HasComment("کد پایدار نقش در زمان اعطا");
+
+                    b.Property<Guid>("RoleDefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_definition_id")
+                        .HasComment("شناسه تعریف نقش ارتقایافته");
+
+                    b.Property<string>("ScopeKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("scope_kind")
+                        .HasComment("نوع محدوده");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at")
+                        .HasComment("شروع دسترسی اضافه");
+
+                    b.Property<Guid>("UserAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_account_id")
+                        .HasComment("ذی‌نفع دسترسی اضافه");
+
+                    b.PrimitiveCollection<List<Guid>>("_scopeIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("scope_ids")
+                        .HasComment("شناسه‌های محدوده");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique();
+
+                    b.HasIndex("RoleDefinitionId");
+
+                    b.HasIndex("UserAccountId", "RoleDefinitionId", "StartsAt");
+
+                    b.ToTable("additional_access_grant", "identity", t =>
+                        {
+                            t.HasComment("دسترسی اضافه با انقضا");
+
+                            t.HasCheckConstraint("ck_additional_access_grant_range", "expires_at > starts_at");
+
+                            t.HasCheckConstraint("ck_additional_access_grant_reason", "char_length(btrim(reason)) > 0 AND char_length(reason) <= 500");
+                        });
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.AuditorMission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at")
+                        .HasComment("پایان مأموریت");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason")
+                        .HasComment("دلیل مأموریت");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at")
+                        .HasComment("شروع مأموریت");
+
+                    b.Property<Guid>("UserAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_account_id")
+                        .HasComment("حساب ممیز");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique();
+
+                    b.HasIndex("UserAccountId", "StartsAt");
+
+                    b.ToTable("auditor_mission", "identity", t =>
+                        {
+                            t.HasComment("بازه مأموریت ممیز");
+
+                            t.HasCheckConstraint("ck_auditor_mission_range", "ends_at > starts_at");
+
+                            t.HasCheckConstraint("ck_auditor_mission_reason", "char_length(btrim(reason)) > 0 AND char_length(reason) <= 500");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.ContractorInvitation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -603,6 +779,30 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence.Migrations
                         {
                             t.HasComment("حساب کاربری محلی");
                         });
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.AdditionalAccessGrant", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Identity.Domain.RoleDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RoleDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GovCloud.Modules.Identity.Domain.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Identity.Domain.AuditorMission", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Identity.Domain.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GovCloud.Modules.Identity.Domain.ContractorInvitation", b =>

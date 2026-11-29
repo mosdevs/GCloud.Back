@@ -21,12 +21,13 @@ public sealed class ClassificationAccessTests
     private static readonly Guid ConfidentialId = Guid.Parse("019a0620-0000-7000-8000-000000000033");
 
     private readonly FixedClock _clock = new(Instant.FromUtc(new DateTime(2026, 11, 29, 8, 0, 0, DateTimeKind.Utc)));
-    private readonly AuthorizationDecisionService _decisions = new();
+    private readonly AuthorizationDecisionService _decisions;
     private readonly Dictionary<string, RoleDefinition> _roles;
     private int _sequence;
 
     public ClassificationAccessTests()
     {
+        _decisions = new AuthorizationDecisionService();
         var created = RoleCatalog.CreateDefaults(_clock, ActorId);
         Assert.True(created.IsSuccess);
         _roles = created.Value.ToDictionary(role => role.Code, StringComparer.Ordinal);
@@ -194,6 +195,13 @@ public sealed class ClassificationAccessTests
         Assert.True(registered.IsSuccess);
         var assigned = registered.Value.AssignRole(_clock, ActorId, _roles[roleCode], scopeKind, scopeIds);
         Assert.True(assigned.IsSuccess);
-        return AuthorizationSubject.FromAccount(UserAccountMapper.ToAuthenticatedAccount(registered.Value));
+        var subject = AuthorizationSubject.FromAccount(UserAccountMapper.ToAuthenticatedAccount(registered.Value));
+        if (string.Equals(roleCode, WellKnownRoleCodes.Auditor, StringComparison.Ordinal))
+        {
+            // Amount omission is separate from the mission window. This auditor is inside the window.
+            subject = subject with { AuditorMissionActive = true };
+        }
+
+        return subject;
     }
 }

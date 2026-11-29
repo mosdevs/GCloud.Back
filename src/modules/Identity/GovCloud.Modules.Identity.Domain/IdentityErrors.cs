@@ -116,6 +116,8 @@ public static class IdentityErrors
     public const string PermissionCodeInvalidCode = "identity.permission_code_invalid";
     public const string DelegationSamePartyCode = "identity.delegation_same_party";
     public const string DelegationReasonInvalidCode = "identity.delegation_reason_invalid";
+    public const string AdditionalAccessReasonInvalidCode = "identity.additional_access_reason_invalid";
+    public const string AuditorMissionReasonInvalidCode = "identity.auditor_mission_reason_invalid";
     public const string DirectorySyncDisabledCode = "identity.directory_sync_disabled";
     public const string DirectorySyncUnavailableCode = "identity.directory_sync_unavailable";
     public const string ContractEndedIncompleteCode = "identity.contract_ended_incomplete";
@@ -151,6 +153,12 @@ public static class IdentityErrors
 
     public static Error DelegationReasonInvalid() =>
         new(DelegationReasonInvalidCode, "دلیل تفویض نامعتبر یا بیش از حد مجاز طولانی است.");
+
+    public static Error AdditionalAccessReasonInvalid() =>
+        new(AdditionalAccessReasonInvalidCode, "دلیل دسترسی اضافه نامعتبر یا بیش از حد مجاز طولانی است.");
+
+    public static Error AuditorMissionReasonInvalid() =>
+        new(AuditorMissionReasonInvalidCode, "دلیل مأموریت ممیز نامعتبر یا بیش از حد مجاز طولانی است.");
 
     public static Error DirectorySyncDisabled() =>
         new(

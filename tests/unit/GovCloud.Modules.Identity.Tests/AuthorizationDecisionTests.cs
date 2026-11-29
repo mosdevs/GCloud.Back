@@ -17,12 +17,13 @@ public sealed class AuthorizationDecisionTests
     private static readonly Guid ContractB = Guid.Parse("019a0000-0000-7000-8000-0000000000c2");
 
     private readonly FixedClock _clock = new(Instant.FromUtc(new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc)));
-    private readonly AuthorizationDecisionService _decisions = new();
+    private readonly AuthorizationDecisionService _decisions;
     private readonly Dictionary<string, RoleDefinition> _roles;
     private int _sequence;
 
     public AuthorizationDecisionTests()
     {
+        _decisions = new AuthorizationDecisionService();
         var created = RoleCatalog.CreateDefaults(_clock, ActorId);
         Assert.True(created.IsSuccess);
         _roles = created.Value.ToDictionary(role => role.Code, StringComparer.Ordinal);
@@ -184,9 +185,12 @@ public sealed class AuthorizationDecisionTests
     }
 
     [Fact]
-    public void Auditor_view_is_allowed_and_register_is_denied_mission_window_is_p063()
+    public void Auditor_view_is_allowed_inside_the_mission_window_and_register_is_denied()
     {
-        var auditor = Assign(AccountKind.Human, WellKnownRoleCodes.Auditor, ScopeKind.Program, ProgramA);
+        var auditor = Assign(AccountKind.Human, WellKnownRoleCodes.Auditor, ScopeKind.Program, ProgramA) with
+        {
+            AuditorMissionActive = true,
+        };
         var plan = Plan(ProgramA, SubprojectA, ContractA);
 
         AssertAllowed(auditor, AuthorizationAction.View, plan);
@@ -391,6 +395,145 @@ public sealed class AuthorizationDecisionTests
         AssertAllowed(subject, AuthorizationAction.Approve, row);
         AssertAllowed(subject, AuthorizationAction.Register, row);
         AssertDenied(subject, AuthorizationAction.Register, Plan(ProgramA, SubprojectA, ContractB));
+    }
+
+    [Fact]
+    public void Expired_additional_access_is_negative_on_the_next_decision()
+    {
+        var user = Register(AccountKind.Human);
+        var start = _clock.UtcNow;
+        var expiry = Instant.FromUtc(start.UtcDateTime.AddHours(2));
+        var grant = AdditionalAccessGrant.Create(
+            _clock,
+            ActorId,
+            user.Id,
+            _roles[WellKnownRoleCodes.SubprojectManager],
+            ScopeKind.Subproject,
+            [SubprojectA],
+            start,
+            expiry,
+            "جایگزینی مدیر در مرخصی").Value;
+        var plan = Plan(ProgramA, SubprojectA, ContractA);
+        var other = Plan(ProgramA, SubprojectB, ContractB);
+
+        var during = AuthorizationSubjectComposer.Compose(user, [grant], [], start);
+        Assert.True(grant.IsActiveAt(start));
+        AssertAllowed(during, AuthorizationAction.View, plan);
+        AssertAllowed(during, AuthorizationAction.Approve, plan);
+        AssertDenied(during, AuthorizationAction.View, other);
+
+        var after = AuthorizationSubjectComposer.Compose(user, [grant], [], expiry);
+        Assert.False(grant.IsActiveAt(expiry));
+        Assert.Empty(after.Assignments);
+        Assert.False(after.AuditorMissionActive);
+        AssertDenied(after, AuthorizationAction.View, plan);
+        AssertDenied(after, AuthorizationAction.Approve, plan);
+    }
+
+    [Fact]
+    public void Additional_access_for_another_user_or_a_deleted_grant_does_not_grant()
+    {
+        var user = Register(AccountKind.Human);
+        var stranger = Register(AccountKind.Human);
+        var start = _clock.UtcNow;
+        var expiry = Instant.FromUtc(start.UtcDateTime.AddHours(4));
+        var foreign = AdditionalAccessGrant.Create(
+            _clock,
+            ActorId,
+            stranger.Id,
+            _roles[WellKnownRoleCodes.SubprojectManager],
+            ScopeKind.Subproject,
+            [SubprojectA],
+            start,
+            expiry,
+            "دسترسی شخص دیگر").Value;
+        var deleted = AdditionalAccessGrant.Create(
+            _clock,
+            ActorId,
+            user.Id,
+            _roles[WellKnownRoleCodes.SubprojectManager],
+            ScopeKind.Subproject,
+            [SubprojectA],
+            start,
+            expiry,
+            "دسترسی حذف‌شده").Value;
+        Assert.True(deleted.SoftDelete(start, ActorId).IsSuccess);
+
+        var subject = AuthorizationSubjectComposer.Compose(user, [foreign, deleted], [], start);
+        Assert.Empty(subject.Assignments);
+        AssertDenied(subject, AuthorizationAction.View, Plan(ProgramA, SubprojectA, ContractA));
+        Assert.Throws<ArgumentNullException>(() =>
+            AuthorizationSubjectComposer.Compose(null!, [], [], start));
+    }
+
+    [Fact]
+    public void Auditor_outside_the_mission_window_is_denied_and_inside_can_view()
+    {
+        var user = Register(AccountKind.Human);
+        Assert.True(user.AssignRole(
+            _clock,
+            ActorId,
+            _roles[WellKnownRoleCodes.Auditor],
+            ScopeKind.Program,
+            [ProgramA]).IsSuccess);
+        var start = _clock.UtcNow;
+        var end = Instant.FromUtc(start.UtcDateTime.AddHours(3));
+        var mission = AuditorMission.Create(
+            _clock,
+            ActorId,
+            user.Id,
+            start,
+            end,
+            "ممیزی دوره جاری").Value;
+        var plan = Plan(ProgramA, SubprojectA, ContractA);
+
+        var inside = AuthorizationSubjectComposer.Compose(user, [], [mission], start);
+        Assert.True(inside.AuditorMissionActive);
+        AssertAllowed(inside, AuthorizationAction.View, plan);
+        AssertDenied(inside, AuthorizationAction.Register, plan);
+
+        var outside = AuthorizationSubjectComposer.Compose(user, [], [mission], end);
+        Assert.False(mission.IsActiveAt(end));
+        Assert.False(outside.AuditorMissionActive);
+        AssertDenied(outside, AuthorizationAction.View, plan);
+
+        var noMission = AuthorizationSubjectComposer.Compose(user, [], [], start);
+        Assert.False(noMission.AuditorMissionActive);
+        AssertDenied(noMission, AuthorizationAction.View, plan);
+
+        Assert.True(user.AssignRole(
+            _clock,
+            ActorId,
+            _roles[WellKnownRoleCodes.ContractorUser],
+            ScopeKind.Contract,
+            [ContractA]).IsSuccess);
+        var closed = AuthorizationSubjectComposer.Compose(user, [], [mission], end);
+        AssertDenied(closed, AuthorizationAction.View, plan);
+        AssertAllowed(closed, AuthorizationAction.Register, plan);
+    }
+
+    [Fact]
+    public void Machine_account_does_not_receive_extra_access()
+    {
+        var machine = Register(AccountKind.Machine);
+        var start = _clock.UtcNow;
+        var expiry = Instant.FromUtc(start.UtcDateTime.AddHours(2));
+        var grant = AdditionalAccessGrant.Create(
+            _clock,
+            ActorId,
+            machine.Id,
+            _roles[WellKnownRoleCodes.MachineAccount],
+            ScopeKind.Subproject,
+            [SubprojectA],
+            start,
+            expiry,
+            "نباید به حساب سامانه‌ای برسد").Value;
+
+        var subject = AuthorizationSubjectComposer.Compose(machine, [grant], [], start);
+
+        Assert.Empty(subject.Assignments);
+        Assert.False(subject.AuditorMissionActive);
+        AssertDenied(subject, AuthorizationAction.View, Plan(ProgramA, SubprojectA, ContractA));
     }
 
     [Fact]

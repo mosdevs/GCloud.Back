@@ -52,4 +52,18 @@ public static class UserAccountMapper
             assignment.ScopeIds,
             assignment.GrantsDetailedDataAccess);
     }
+
+    public static RoleAssignmentView ToAssignmentView(AdditionalAccessGrant grant)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+
+        return new RoleAssignmentView(
+            grant.Id,
+            grant.RoleDefinitionId,
+            grant.RoleCode,
+            grant.RequiresExplicitScope,
+            (ScopeKindDto)(int)grant.ScopeKind,
+            grant.ScopeIds,
+            grant.GrantsDetailedDataAccess);
+    }
 }

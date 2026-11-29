@@ -27,6 +27,10 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
     public DbSet<RoleDelegation> RoleDelegations => Set<RoleDelegation>();
 
+    public DbSet<AdditionalAccessGrant> AdditionalAccessGrants => Set<AdditionalAccessGrant>();
+
+    public DbSet<AuditorMission> AuditorMissions => Set<AuditorMission>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -136,6 +140,69 @@ public sealed class IdentityDbContext : GovCloudDbContext
                 });
         });
 
+        modelBuilder.Entity<AdditionalAccessGrant>(entity =>
+        {
+            entity.HasIndex(grant => grant.BusinessCode).IsUnique();
+            entity.HasIndex(grant => new { grant.UserAccountId, grant.RoleDefinitionId, grant.StartsAt });
+
+            entity.Ignore(grant => grant.GrantsDetailedDataAccess);
+            entity.Ignore(grant => grant.ScopeIds);
+
+            entity.Property(grant => grant.ScopeKind)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+            entity.Property(grant => grant.RoleCode).HasMaxLength(100);
+            entity.Property(grant => grant.Reason).HasMaxLength(AdditionalAccessGrant.MaxReasonLength);
+
+            entity.HasOne<UserAccount>()
+                .WithMany()
+                .HasForeignKey(grant => grant.UserAccountId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.HasOne<RoleDefinition>()
+                .WithMany()
+                .HasForeignKey(grant => grant.RoleDefinitionId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.ToTable(
+                table =>
+                {
+                    table.HasCheckConstraint(
+                        "ck_additional_access_grant_range",
+                        "expires_at > starts_at");
+                    table.HasCheckConstraint(
+                        "ck_additional_access_grant_reason",
+                        $"char_length(btrim(reason)) > 0 AND char_length(reason) <= {AdditionalAccessGrant.MaxReasonLength}");
+                });
+        });
+
+        modelBuilder.Entity<AuditorMission>(entity =>
+        {
+            entity.HasIndex(mission => mission.BusinessCode).IsUnique();
+            entity.HasIndex(mission => new { mission.UserAccountId, mission.StartsAt });
+
+            entity.Property(mission => mission.Reason).HasMaxLength(AuditorMission.MaxReasonLength);
+
+            entity.HasOne<UserAccount>()
+                .WithMany()
+                .HasForeignKey(mission => mission.UserAccountId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
+
+            entity.ToTable(
+                table =>
+                {
+                    table.HasCheckConstraint(
+                        "ck_auditor_mission_range",
+                        "ends_at > starts_at");
+                    table.HasCheckConstraint(
+                        "ck_auditor_mission_reason",
+                        $"char_length(btrim(reason)) > 0 AND char_length(reason) <= {AuditorMission.MaxReasonLength}");
+                });
+        });
+
         modelBuilder.Entity<ContractorInvitation>(entity =>
         {
             entity.Property(invitation => invitation.Status)
@@ -168,6 +235,14 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
         // Conventions snake_case the CLR field name; force the public column name after that.
         modelBuilder.Entity<RoleAssignment>()
+            .Property<List<Guid>>("_scopeIds")
+            .HasField("_scopeIds")
+            .HasColumnName("scope_ids")
+            .HasColumnType("uuid[]")
+            .IsRequired()
+            .HasComment("شناسه‌های محدوده");
+
+        modelBuilder.Entity<AdditionalAccessGrant>()
             .Property<List<Guid>>("_scopeIds")
             .HasField("_scopeIds")
             .HasColumnName("scope_ids")

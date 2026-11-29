@@ -30,7 +30,11 @@ public sealed class RlsSessionContext
 
     public string MaxClassification { get; }
 
-    /// <summary>From caller context. Omitted callers stay <c>false</c> until P063 applies a mission window.</summary>
+    /// <summary>
+    /// Effective auditor status for this transaction. Set this from an active mission, not from role presence.
+    /// Omitted callers stay <c>false</c>. <c>AuditorRlsSession.IsEffective</c> is the rule Host must use
+    /// when the request pipeline starts applying <c>SET LOCAL</c>.
+    /// </summary>
     public bool IsAuditor { get; }
 
     public string UserIdSetting => UserId.ToString("D");

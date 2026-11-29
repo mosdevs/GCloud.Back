@@ -8,7 +8,9 @@ namespace GovCloud.Modules.Identity.Contracts;
 /// Row-level security is P061. List and get hide rows above the caller ceiling before a body is built.
 /// Financial amounts are omitted unless <c>record.view_financial</c> is allowed.
 /// Export of a confidential resource requires <c>record.export_confidential</c> and does not follow <c>record.export</c>.
-/// The base matrix grants neither export permission. Expiring extra access and the auditor mission window are P063.
+/// The base matrix grants neither export permission.
+/// Expiring extra access counts only when the supplied assignments already omit expired grants.
+/// Auditor assignments grant view only while <see cref="AuthorizationSubject.AuditorMissionActive"/> is true.
 /// </summary>
 public interface IAuthorizationDecision
 {

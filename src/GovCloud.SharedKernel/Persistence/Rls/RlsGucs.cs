@@ -23,6 +23,9 @@ public static class RlsGucs
     /// </summary>
     public const string MaxClassification = "govcloud.max_classification";
 
-    /// <summary>Auditor flag from caller context. <c>true</c> or <c>false</c>. Default when omitted is <c>false</c> (P063 owns the mission window).</summary>
+    /// <summary>
+    /// Effective auditor flag. <c>true</c> or <c>false</c>. Default when omitted is <c>false</c>.
+    /// This is the mission-window result, not "the caller has the auditor role".
+    /// </summary>
     public const string IsAuditor = "govcloud.is_auditor";
 }

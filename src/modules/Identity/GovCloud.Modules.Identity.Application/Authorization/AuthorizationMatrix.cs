@@ -12,7 +12,8 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// Starred roles (<see cref="AuthorizationGrant.RequiresExplicitScope"/>) match only an assignment scope id.
 /// An empty scope list is no data. Non-starred matrix roles match <see cref="ScopeKindDto.Program"/> only.
 /// <see cref="AuthorizationAction.Export"/> and <see cref="AuthorizationAction.ExportConfidential"/> are both unggranted.
-/// Confidential export stays denied until an explicit grant exists. Extra access with an expiry is P063.
+/// Confidential export stays denied until an explicit grant exists.
+/// Extra access with an expiry is not a matrix cell. <see cref="AuthorizationSubjectComposer"/> copies only active grants.
 /// <see cref="AuthorizationAction.ViewFinancialFields"/> is only on cost and contract, and only for the program manager,
 /// subproject manager, and supervisor. Other roles that can view those modules do not receive amounts (ACC-03).
 /// </summary>
@@ -34,8 +35,8 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// Never approve, never account.manage, never the strategic dashboard, users, audit, or evaluations.
 /// </para>
 /// <para>
-/// Auditor: view every module when a program assignment exists. The mission window is P063 and is not applied.
-/// Auditor does not receive financial amounts or confidential export.
+/// Auditor: view every module when a program assignment exists. <see cref="AuthorizationDecisionService"/>
+/// still denies that view outside the mission window. Auditor does not receive financial amounts or confidential export.
 /// </para>
 /// <para>
 /// Users and configuration, system administrator: matrix view + register (ث), and the RBAC verb
@@ -229,7 +230,7 @@ public static class AuthorizationMatrix
 
     private static void AddAuditor(List<AuthorizationGrant> grants)
     {
-        // View-only on every module. Mission window is deferred to P063.
+        // View-only on every module. The mission window is enforced by AuthorizationDecisionService.
         foreach (var resourceType in Enum.GetValues<AuthorizationResourceType>())
         {
             Grant(grants, WellKnownRoleCodes.Auditor, resourceType, false, AuthorizationAction.View);
@@ -424,7 +425,7 @@ public static class AuthorizationMatrix
 
             if (grant.RoleCode == WellKnownRoleCodes.Auditor && grant.Action != AuthorizationAction.View)
             {
-                throw new InvalidOperationException("Auditor grants are view-only until P063 adds the mission window.");
+                throw new InvalidOperationException("Auditor grants are view-only. The mission window is not a matrix cell.");
             }
 
             if (grant.RoleCode == WellKnownRoleCodes.MachineAccount)

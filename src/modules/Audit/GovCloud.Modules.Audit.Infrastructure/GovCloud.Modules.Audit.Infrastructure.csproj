@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Persistence\Scripts\001_audit_events.sql" />
+    <EmbeddedResource Include="Persistence\Scripts\002_audit_siem_export.sql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -16,8 +17,16 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="GovCloud.Modules.Audit.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -9,6 +9,7 @@
     <Project Path="src/GovCloud.Ingestion.Worker/GovCloud.Ingestion.Worker.csproj" />
     <Project Path="src/GovCloud.SharedKernel/GovCloud.SharedKernel.csproj" />
     <Project Path="src/GovCloud.Migrator/GovCloud.Migrator.csproj" />
+    <Project Path="src/GovCloud.AuditChainVerify/GovCloud.AuditChainVerify.csproj" />
     <Folder Name="/src/modules/">
       <Folder Name="/src/modules/Identity/" />
       <Folder Name="/src/modules/Access/" />

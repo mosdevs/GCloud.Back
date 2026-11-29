@@ -26,6 +26,9 @@ foreach (var module in ordered)
     await Console.Out.WriteLineAsync($"Applying migrations for schema «{module.Schema}»...");
     await module.ApplyMigrationsAsync(connectionString);
     await RuntimeRoleGrants.ApplyAsync(grantConnection, module.Schema, module.RuntimePrivileges);
+    // Append-only schemas revoke UPDATE on every table. A module may grant it back
+    // for one side table. Audit grants UPDATE on audit.siem_export_queue only.
+    await module.ApplyRuntimePrivilegeOverridesAsync(grantConnection);
     var grant = module.RuntimePrivileges == RuntimeTablePrivileges.AppendOnly
         ? "SELECT, INSERT"
         : "SELECT, INSERT, UPDATE, DELETE";

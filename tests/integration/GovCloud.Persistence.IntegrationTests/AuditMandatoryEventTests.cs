@@ -30,6 +30,7 @@ public sealed class AuditMandatoryEventTests(PersistencePostgresFixture fixture)
 
         var actions = await LoadActionsAsync();
         Assert.Equal([AuditActions.Approve, AuditActions.Return], actions);
+        Assert.Equal(2L, await CountQueueAsync());
     }
 
     [Fact]
@@ -55,6 +56,7 @@ public sealed class AuditMandatoryEventTests(PersistencePostgresFixture fixture)
             check);
         command.Parameters.AddWithValue("id", eventId);
         Assert.Equal(0L, (long)(await command.ExecuteScalarAsync() ?? -1L));
+        Assert.Equal(0L, await CountQueueForAsync(eventId));
     }
 
     private AuditOutcomeRecorder Recorder() =>
@@ -76,17 +78,25 @@ public sealed class AuditMandatoryEventTests(PersistencePostgresFixture fixture)
             traceId,
             []);
 
-    private async Task TruncateAsync()
-    {
-        await using var migrator = new NpgsqlConnection(fixture.MigratorConnectionString);
-        await migrator.OpenAsync();
-        await using (var truncate = new NpgsqlCommand("TRUNCATE TABLE audit.events", migrator))
-        {
-            await truncate.ExecuteNonQueryAsync();
-        }
+    private async Task TruncateAsync() => await fixture.ResetAuditChainAsync();
 
-        await using var reset = new NpgsqlCommand("SELECT setval('audit.event_chain_seq', 1, false)", migrator);
-        await reset.ExecuteScalarAsync();
+    private async Task<long> CountQueueAsync()
+    {
+        await using var connection = new NpgsqlConnection(fixture.AppConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT COUNT(*) FROM audit.siem_export_queue", connection);
+        return (long)(await command.ExecuteScalarAsync() ?? -1L);
+    }
+
+    private async Task<long> CountQueueForAsync(Guid eventId)
+    {
+        await using var connection = new NpgsqlConnection(fixture.AppConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM audit.siem_export_queue WHERE event_id = @id",
+            connection);
+        command.Parameters.AddWithValue("id", eventId);
+        return (long)(await command.ExecuteScalarAsync() ?? -1L);
     }
 
     private async Task<IReadOnlyList<string>> LoadActionsAsync()

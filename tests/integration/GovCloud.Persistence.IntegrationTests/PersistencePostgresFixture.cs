@@ -67,6 +67,24 @@ public sealed class PersistencePostgresFixture : IAsyncLifetime
         await migrator.OpenAsync();
         await RuntimeRoleGrants.ApplyAsync(migrator, "identity");
         await RuntimeRoleGrants.ApplyAsync(migrator, "audit", RuntimeTablePrivileges.AppendOnly);
+        await new AuditModuleMigrations().ApplyRuntimePrivilegeOverridesAsync(migrator);
+    }
+
+    public async Task ResetAuditChainAsync()
+    {
+        await using var migrator = new NpgsqlConnection(MigratorConnectionString);
+        await migrator.OpenAsync();
+        await RuntimeRoleGrants.ApplyAsync(migrator, "audit", RuntimeTablePrivileges.AppendOnly);
+        await new AuditModuleMigrations().ApplyRuntimePrivilegeOverridesAsync(migrator);
+        await using (var truncate = new NpgsqlCommand(
+            "TRUNCATE TABLE audit.siem_export_queue, audit.events",
+            migrator))
+        {
+            await truncate.ExecuteNonQueryAsync();
+        }
+
+        await using var reset = new NpgsqlCommand("SELECT setval('audit.event_chain_seq', 1, false)", migrator);
+        await reset.ExecuteScalarAsync();
     }
 
     public async Task DisposeAsync() => await _postgres.DisposeAsync();

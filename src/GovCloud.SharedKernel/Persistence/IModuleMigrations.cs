@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace GovCloud.SharedKernel.Persistence;
 
 public interface IModuleMigrations
@@ -13,4 +15,12 @@ public interface IModuleMigrations
     RuntimeTablePrivileges RuntimePrivileges => RuntimeTablePrivileges.ReadWrite;
 
     Task ApplyMigrationsAsync(string connectionString, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Optional grants applied after the schema-wide runtime role grant.
+    /// The default is a no-op. Audit uses it to allow UPDATE on the SIEM retry queue only.
+    /// </summary>
+    Task ApplyRuntimePrivilegeOverridesAsync(
+        DbConnection connection,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

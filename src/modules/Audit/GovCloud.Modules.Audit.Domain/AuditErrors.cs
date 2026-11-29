@@ -15,6 +15,7 @@ public static class AuditErrors
     public const string HashMismatchCode = "audit.hash_mismatch";
     public const string DayRegressionCode = "audit.day_regression";
     public const string GenesisMissingCode = "audit.genesis_missing";
+    public const string InvalidRangeCode = "audit.invalid_range";
 
     public static Error RequiredField(string fieldName)
     {
@@ -54,4 +55,7 @@ public static class AuditErrors
 
     public static Error GenesisMissing() =>
         new(GenesisMissingCode, "اولین رکورد زنجیره به درهم آغازین وصل نیست.");
+
+    public static Error InvalidRange() =>
+        new(InvalidRangeCode, "بازه تاریخ وارسی زنجیره ممیزی معتبر نیست.");
 }

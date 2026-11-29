@@ -121,19 +121,7 @@ public sealed class AuditEventChainTests(PersistencePostgresFixture fixture)
         Assert.True(AuditChainVerifier.Verify(chain).IsSuccess);
     }
 
-    private async Task ArrangeAsync()
-    {
-        await using var migrator = new NpgsqlConnection(fixture.MigratorConnectionString);
-        await migrator.OpenAsync();
-        await RuntimeRoleGrants.ApplyAsync(migrator, "audit", RuntimeTablePrivileges.AppendOnly);
-        await using (var truncate = new NpgsqlCommand("TRUNCATE TABLE audit.events", migrator))
-        {
-            await truncate.ExecuteNonQueryAsync();
-        }
-
-        await using var reset = new NpgsqlCommand("SELECT setval('audit.event_chain_seq', 1, false)", migrator);
-        await reset.ExecuteScalarAsync();
-    }
+    private async Task ArrangeAsync() => await fixture.ResetAuditChainAsync();
 
     private AuditEventWriter Writer() =>
         new(new NpgsqlAuditEventStore(fixture.AppConnectionString), new FixedClock(At(2026, 11, 28, 12, 0)));

@@ -12,7 +12,9 @@ using NpgsqlTypes;
 namespace GovCloud.Modules.Audit.Infrastructure.Persistence;
 
 /// <summary>
-/// Appends audit rows as <c>govcloud_app</c>: that role can insert and select, and cannot update or delete.
+/// Appends audit rows as <c>govcloud_app</c>: that role can insert and select, and cannot update or delete
+/// <c>audit.events</c>. The same transaction inserts <c>audit.siem_export_queue</c>. SIEM export runs later
+/// and cannot roll this insert back after commit.
 /// The independent overload opens its own connection and commits on success.
 /// The enlisted overload joins the caller's open <see cref="NpgsqlTransaction"/> and never commits it.
 /// Parallel appends take <see cref="AuditAdvisoryLocks.ChainClassId"/> for the transaction,
@@ -64,38 +66,93 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
         return await AppendCoreAsync(connection, npgsqlTransaction, body, cancellationToken);
     }
 
+    private const string ChainLinkColumns =
+        """
+        id,
+        occurred_at,
+        chain_sequence,
+        actor_id,
+        active_role,
+        action,
+        entity_type,
+        entity_id,
+        subproject_id,
+        classification_code,
+        client_ip,
+        trace_id,
+        change_summary::text,
+        previous_hash,
+        record_hash
+        """;
+
     public async Task<IReadOnlyList<AuditChainLink>> ReadChainAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT id,
-                   occurred_at,
-                   chain_sequence,
-                   actor_id,
-                   active_role,
-                   action,
-                   entity_type,
-                   entity_id,
-                   subproject_id,
-                   classification_code,
-                   client_ip,
-                   trace_id,
-                   change_summary::text,
-                   previous_hash,
-                   record_hash
+        return await ReadLinksAsync(
+            connection,
+            $"""
+            SELECT {ChainLinkColumns}
             FROM audit.events
             ORDER BY chain_sequence ASC
             """,
-            connection);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var links = new List<AuditChainLink>();
-        while (await reader.ReadAsync(cancellationToken))
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Links whose UTC date is inside the inclusive range, preceded by the chain tip
+    /// immediately before <paramref name="from"/> when that tip exists.
+    /// </summary>
+    public async Task<IReadOnlyList<AuditChainLink>> ReadChainAsync(
+        DateOnly from,
+        DateOnly toInclusive,
+        CancellationToken cancellationToken = default)
+    {
+        if (toInclusive < from)
         {
-            links.Add(ReadLink(reader));
+            throw new ArgumentOutOfRangeException(nameof(toInclusive), "The end date must be on or after the start date.");
         }
 
+        if (toInclusive == DateOnly.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(toInclusive));
+        }
+
+        var rangeStart = UtcDayStart(from);
+        var rangeEnd = UtcDayStart(toInclusive.AddDays(1));
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        var prior = await ReadLinksAsync(
+            connection,
+            $"""
+            SELECT {ChainLinkColumns}
+            FROM audit.events
+            WHERE occurred_at < @from
+            ORDER BY chain_sequence DESC
+            LIMIT 1
+            """,
+            cancellationToken,
+            Timestamp("from", rangeStart));
+        var range = await ReadLinksAsync(
+            connection,
+            $"""
+            SELECT {ChainLinkColumns}
+            FROM audit.events
+            WHERE occurred_at >= @from
+              AND occurred_at < @to_exclusive
+            ORDER BY chain_sequence ASC
+            """,
+            cancellationToken,
+            Timestamp("from", rangeStart),
+            Timestamp("to_exclusive", rangeEnd));
+        if (prior.Count == 0)
+        {
+            return range;
+        }
+
+        var links = new List<AuditChainLink>(prior.Count + range.Count);
+        links.AddRange(prior);
+        links.AddRange(range);
         return links;
     }
 
@@ -130,6 +187,7 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
         var sequence = await NextSequenceAsync(connection, transaction, cancellationToken);
         var recordHash = AuditHashChain.Compute(body, sequence, previousHash);
         await InsertAsync(connection, transaction, body, sequence, previousHash, recordHash, cancellationToken);
+        await EnqueueSiemExportAsync(connection, transaction, body.Id, body.OccurredAt, cancellationToken);
         return Result.Success(new AuditEventReceipt(
             body.Id,
             body.OccurredAt,
@@ -224,6 +282,52 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
         }
     }
 
+    private static async Task EnqueueSiemExportAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid eventId,
+        Instant occurredAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO audit.siem_export_queue (
+                event_id, occurred_at, enqueued_at, attempt_count, next_attempt_at)
+            VALUES (
+                @event_id, @occurred_at, clock_timestamp(), 0, clock_timestamp())
+            """,
+            connection,
+            transaction);
+        command.Parameters.Add(new NpgsqlParameter("event_id", NpgsqlDbType.Uuid) { Value = eventId });
+        command.Parameters.Add(Timestamp(occurredAt));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private async Task<List<AuditChainLink>> ReadLinksAsync(
+        NpgsqlConnection connection,
+        string sql,
+        CancellationToken cancellationToken,
+        params NpgsqlParameter[] parameters)
+    {
+        await using var command = new NpgsqlCommand(sql, connection)
+        {
+            CommandTimeout = 120,
+        };
+        foreach (var parameter in parameters)
+        {
+            command.Parameters.Add(parameter);
+        }
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var links = new List<AuditChainLink>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            links.Add(ReadLink(reader));
+        }
+
+        return links;
+    }
+
     private static async Task ExecuteAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -275,7 +379,7 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
         return new AuditChainLink(body.Value, sequence, ReadHash(reader, 13), ReadHash(reader, 14));
     }
 
-    private static Instant ReadInstant(NpgsqlDataReader reader, int ordinal)
+    internal static Instant ReadInstant(NpgsqlDataReader reader, int ordinal)
     {
         var value = reader.GetFieldValue<DateTime>(ordinal);
         if (value.Kind == DateTimeKind.Unspecified)
@@ -290,7 +394,7 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
         return AuditEventTime.TruncateToMicroseconds(Instant.FromUtc(value));
     }
 
-    private static byte[] ReadHash(NpgsqlDataReader reader, int ordinal)
+    internal static byte[] ReadHash(NpgsqlDataReader reader, int ordinal)
     {
         var hash = reader.GetFieldValue<byte[]>(ordinal);
         if (hash.Length != AuditLimits.HashLength)
@@ -302,7 +406,13 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
     }
 
     private static NpgsqlParameter Timestamp(Instant occurredAt) =>
-        new("occurred_at", NpgsqlDbType.TimestampTz) { Value = occurredAt.UtcDateTimeOffset };
+        Timestamp("occurred_at", occurredAt.UtcDateTimeOffset);
+
+    private static NpgsqlParameter Timestamp(string name, DateTimeOffset value) =>
+        new(name, NpgsqlDbType.TimestampTz) { Value = value };
+
+    private static DateTimeOffset UtcDayStart(DateOnly date) =>
+        new(date.Year, date.Month, date.Day, 0, 0, 0, TimeSpan.Zero);
 
     private static NpgsqlParameter UuidOrNull(string name, Guid? value) =>
         new(name, NpgsqlDbType.Uuid) { Value = value is Guid id ? id : DBNull.Value };

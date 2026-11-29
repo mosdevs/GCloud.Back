@@ -13,10 +13,18 @@ Use [.NET user secrets](https://learn.microsoft.com/en-us/aspnet/core/security/a
 
 Development Host runs on the machine (`dotnet run`), not in Compose. RabbitMQ is published on loopback by `deploy/compose/compose.yaml`. PostgreSQL is published on loopback only when `deploy/compose/compose.loopback-db.yaml` is included (`up.ps1` does that by default). The shapes below match `deploy/compose/.env.example`. If `deploy/compose/.env` overrides a password, use that value instead. Do not put these strings in `appsettings*.json`.
 
-PostgreSQL (`ConnectionStrings:Primary`), with the loopback overlay:
+PostgreSQL has two logins. `POSTGRES_USER` (Development default `app`) is the cluster bootstrap superuser used by Compose init, Keycloak, and Flowable. It bypasses row level security. Host and Worker must not use it.
+
+Runtime (`ConnectionStrings:Primary` on Host and Worker) is `govcloud_app`, password `GOVCLOUD_APP_PASSWORD`. With the loopback overlay and the Development placeholders:
 
 ```text
-Host=127.0.0.1;Port=5432;Database=govcloud;Username=app;Password=dev-only-change-me
+Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_app;Password=dev-only-change-me
+```
+
+Migrations (`ConnectionStrings:Migrator`, GovCloud.Migrator only) are `govcloud_migrator`, password `GOVCLOUD_MIGRATOR_PASSWORD`:
+
+```text
+Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_migrator;Password=dev-only-change-me
 ```
 
 RabbitMQ (`ConnectionStrings:RabbitMq`):
@@ -28,14 +36,18 @@ amqp://app:dev-only-change-me@127.0.0.1:5672/
 `/` is the default virtual host. If the password contains `@`, `:`, or `#`, percent-encode it in the URI. `amqp` is the Development listener; `amqps` is accepted by the readiness check for a later TLS broker.
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:Primary" "Host=127.0.0.1;Port=5432;Database=govcloud;Username=app;Password=dev-only-change-me" --project src/GovCloud.Host
+dotnet user-secrets set "ConnectionStrings:Primary" "Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_app;Password=dev-only-change-me" --project src/GovCloud.Host
+dotnet user-secrets set "ConnectionStrings:Primary" "Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_app;Password=dev-only-change-me" --project src/GovCloud.Ingestion.Worker
 dotnet user-secrets set "ConnectionStrings:RabbitMq" "amqp://app:dev-only-change-me@127.0.0.1:5672/" --project src/GovCloud.Host
 ```
+
+GovCloud.Migrator does not load user secrets. Set `ConnectionStrings__Migrator` in the environment when you run it.
 
 The same values can be injected without writing user secrets:
 
 ```text
-ConnectionStrings__Primary=Host=127.0.0.1;Port=5432;Database=govcloud;Username=app;Password=dev-only-change-me
+ConnectionStrings__Primary=Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_app;Password=dev-only-change-me
+ConnectionStrings__Migrator=Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_migrator;Password=dev-only-change-me
 ConnectionStrings__RabbitMq=amqp://app:dev-only-change-me@127.0.0.1:5672/
 ```
 
@@ -45,6 +57,6 @@ Committed `appsettings.json` documents key names (for example `ConnectionStrings
 
 ## CI and deployed environments
 
-Inject secrets via environment variables or the platform secret store. ASP.NET Core maps `ConnectionStrings__Primary`, `ConnectionStrings__RabbitMq`, and other nested keys with `__` separators.
+Inject secrets via environment variables or the platform secret store. ASP.NET Core maps `ConnectionStrings__Primary`, `ConnectionStrings__Migrator`, `ConnectionStrings__RabbitMq`, and other nested keys with `__` separators. Use distinct production passwords for the bootstrap superuser, `govcloud_migrator`, and `govcloud_app`. The Worker uses the same `ConnectionStrings:Primary` value as the Host.
 
 Do not commit `.env` files, filled-in `appsettings.*.json`, or secrets inside `.csproj` files.

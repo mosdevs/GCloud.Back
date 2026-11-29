@@ -24,7 +24,7 @@ From the `GCloud.Back` repository root:
 
 # 3. Connection strings are not in appsettings. Match deploy/compose/.env
 #    (these values are the .env.example placeholders). See docs/secrets.md.
-dotnet user-secrets set "ConnectionStrings:Primary" "Host=127.0.0.1;Port=5432;Database=govcloud;Username=app;Password=dev-only-change-me" --project src/GovCloud.Host
+dotnet user-secrets set "ConnectionStrings:Primary" "Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_app;Password=dev-only-change-me" --project src/GovCloud.Host
 dotnet user-secrets set "ConnectionStrings:RabbitMq" "amqp://app:dev-only-change-me@127.0.0.1:5672/" --project src/GovCloud.Host
 
 # 4. Run the API host on this machine (Development). It is not a Compose service.
@@ -36,6 +36,21 @@ curl http://localhost:5204/health/ready
 ```
 
 `/health/ready` is HTTP 200 only when PostgreSQL and RabbitMQ both accept a connection. An empty connection string or a refused connection is HTTP 503. `/health/live` stays process-only.
+
+## Database roles
+
+Compose keeps `POSTGRES_USER` (default `app`) as the cluster bootstrap superuser. Keycloak and Flowable use it. It bypasses row level security, so Host and Worker must not.
+
+`deploy/compose/postgres/init/02-roles.sh` creates two more logins. Passwords are `GOVCLOUD_MIGRATOR_PASSWORD` and `GOVCLOUD_APP_PASSWORD` (placeholders in `.env.example`, overrides in gitignored `.env`). Init runs that script on a new volume. `postgres-bootstrap` runs it again so an existing volume still gets the roles.
+
+| Login | Used by | Row security |
+|-------|---------|--------------|
+| `govcloud_migrator` | `ConnectionStrings:Migrator` (GovCloud.Migrator only) | `BYPASSRLS`, owns tables it creates |
+| `govcloud_app` | `ConnectionStrings:Primary` (Host and Worker) | `NOBYPASSRLS`, not the table owner |
+
+Project queries call `RlsSessionApplicator` inside an open transaction. That sets `govcloud.user_id`, `govcloud.allowed_subprojects` (PostgreSQL `uuid[]` text; empty means no project rows), `govcloud.max_classification`, and `govcloud.is_auditor`. The settings clear when the transaction ends. The HTTP pipeline does not call the applicator yet.
+
+Volumes created before these roles existed still have tables owned by the bootstrap superuser. Reset with `down.ps1 -RemoveVolumes`, then migrate as `govcloud_migrator`.
 
 ## Loopback database overlay
 

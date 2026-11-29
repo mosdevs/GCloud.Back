@@ -92,7 +92,8 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        process.Environment["ConnectionStrings__Primary"] = fixture.ConnectionString;
+        process.Environment["ConnectionStrings__Migrator"] = fixture.MigratorConnectionString;
+        process.Environment["ConnectionStrings__Primary"] = fixture.AppConnectionString;
 
         using var child = System.Diagnostics.Process.Start(process)
             ?? throw new InvalidOperationException("Failed to start migrator.");

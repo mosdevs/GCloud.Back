@@ -1,24 +1,68 @@
+using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using GovCloud.Persistence.IntegrationTests.Lab;
+using GovCloud.SharedKernel.Persistence.Rls;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace GovCloud.Persistence.IntegrationTests;
 
 public sealed class PersistencePostgresFixture : IAsyncLifetime
 {
+    public const string MigratorPassword = "migrator-test";
+    public const string AppPassword = "app-role-test";
+
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
         .WithDatabase("govcloud")
         .WithUsername("app")
         .WithPassword("persistence-test")
         .Build();
 
-    public string ConnectionString { get; private set; } = string.Empty;
+    /// <summary>Cluster superuser from the container. Bypasses row level security. Existing tests keep using this.</summary>
+    public string ConnectionString => SuperuserConnectionString;
+
+    public string SuperuserConnectionString { get; private set; } = string.Empty;
+
+    public string MigratorConnectionString { get; private set; } = string.Empty;
+
+    public string AppConnectionString { get; private set; } = string.Empty;
 
     public async Task InitializeAsync()
     {
         await _postgres.StartAsync();
-        ConnectionString = _postgres.GetConnectionString();
-        var migrator = new LabModuleMigrations();
-        await migrator.ApplyMigrationsAsync(ConnectionString);
+        var superuser = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString());
+        if (string.IsNullOrWhiteSpace(superuser.Database))
+        {
+            throw new InvalidOperationException("Test Postgres database name is missing.");
+        }
+
+        SuperuserConnectionString = superuser.ConnectionString;
+        MigratorConnectionString = new NpgsqlConnectionStringBuilder(superuser.ConnectionString)
+        {
+            Username = DatabaseRoles.Migrator,
+            Password = MigratorPassword,
+        }.ConnectionString;
+        AppConnectionString = new NpgsqlConnectionStringBuilder(superuser.ConnectionString)
+        {
+            Username = DatabaseRoles.App,
+            Password = AppPassword,
+        }.ConnectionString;
+
+        await using (var connection = new NpgsqlConnection(SuperuserConnectionString))
+        {
+            await connection.OpenAsync();
+            await DatabaseRoleBootstrap.EnsureAsync(
+                connection,
+                MigratorPassword,
+                AppPassword,
+                superuser.Database);
+        }
+
+        await new LabModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
+        await new IdentityModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
+
+        await using var migrator = new NpgsqlConnection(MigratorConnectionString);
+        await migrator.OpenAsync();
+        await RuntimeRoleGrants.ApplyAsync(migrator, "identity");
     }
 
     public async Task DisposeAsync() => await _postgres.DisposeAsync();

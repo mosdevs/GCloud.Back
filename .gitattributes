@@ -1,0 +1,1 @@
+deploy/compose/postgres/init/*.sh text eol=lf

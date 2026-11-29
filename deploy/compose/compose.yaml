@@ -61,6 +61,8 @@ services:
         required: false
     networks:
       - data
+    volumes:
+      - ./postgres/init/02-roles.sh:/usr/local/bin/govcloud-roles.sh:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,6 +86,7 @@ services:
             echo "database $${db} already present"
           fi
         done
+        bash /usr/local/bin/govcloud-roles.sh
 
   rabbitmq:
     image: rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69

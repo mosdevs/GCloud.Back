@@ -147,7 +147,8 @@ try {
     Write-Host 'Next steps:'
     Write-Host '  Connection strings stay empty in appsettings. Set user secrets (values must match deploy/compose/.env).'
     Write-Host '  Placeholders below match .env.example. If .env overrides a password, use that password instead.'
-    Write-Host "  dotnet user-secrets set `"ConnectionStrings:Primary`" `"Host=127.0.0.1;Port=5432;Database=govcloud;Username=app;Password=dev-only-change-me`" --project `"$HostProject`""
+    Write-Host "  dotnet user-secrets set `"ConnectionStrings:Primary`" `"Host=127.0.0.1;Port=5432;Database=govcloud;Username=govcloud_app;Password=dev-only-change-me`" --project `"$HostProject`""
+    Write-Host '  Migrations use ConnectionStrings:Migrator as govcloud_migrator (see docs/secrets.md). Do not point Primary at POSTGRES_USER.'
     Write-Host "  dotnet user-secrets set `"ConnectionStrings:RabbitMq`" `"amqp://app:dev-only-change-me@127.0.0.1:5672/`" --project `"$HostProject`""
     Write-Host "  1. From repo root: dotnet run --project `"$HostProject`""
     Write-Host '  2. URL is often http://localhost:5204 (src/GovCloud.Host/Properties/launchSettings.json), or whatever dotnet run prints.'

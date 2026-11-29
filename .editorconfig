@@ -8,6 +8,9 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
+[*.sh]
+end_of_line = lf
+
 # C# uses the usual .NET indent. XML project files stay at 2 spaces, matching the repo.
 [*.{cs,csx}]
 indent_size = 4

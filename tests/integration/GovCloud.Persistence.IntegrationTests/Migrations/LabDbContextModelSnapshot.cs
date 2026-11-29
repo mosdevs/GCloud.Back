@@ -94,6 +94,54 @@ namespace GovCloud.Persistence.IntegrationTests.Migrations
                             t.HasComment("یادداشت آزمایشی");
                         });
                 });
+
+            modelBuilder.Entity("GovCloud.Persistence.IntegrationTests.Lab.LabProjectRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<Guid>("SubprojectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subproject_id")
+                        .HasComment("شناسه زیرپروژه");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubprojectId");
+
+                    b.ToTable("lab_project_row", "lab", t =>
+                        {
+                            t.HasComment("ردیف آزمایشی محدوده زیرپروژه");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

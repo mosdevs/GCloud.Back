@@ -19,3 +19,17 @@
 | `valid_from` | timestamp with time zone | آغاز اعتبار کسب‌وکار |
 | `valid_to` | timestamp with time zone | پایان اعتبار کسب‌وکار |
 
+## lab.lab_project_row
+
+ردیف آزمایشی محدوده زیرپروژه
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `business_code` | text | کد معنادار کسب‌وکار |
+| `created_at` | timestamp with time zone | زمان ایجاد |
+| `created_by` | uuid | ایجادکننده |
+| `deleted_at` | timestamp with time zone | زمان حذف منطقی |
+| `deleted_by` | uuid | حذف‌کننده |
+| `id` | uuid | شناسه داخلی |
+| `subproject_id` | uuid | شناسه زیرپروژه |
+

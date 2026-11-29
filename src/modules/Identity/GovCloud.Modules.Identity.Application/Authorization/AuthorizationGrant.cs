@@ -20,6 +20,8 @@ public readonly record struct AuthorizationGrant(
         AuthorizationAction.Approve => WellKnownPermissionCodes.WorkflowApprove,
         AuthorizationAction.Export => WellKnownPermissionCodes.RecordExport,
         AuthorizationAction.ManageAccounts => WellKnownPermissionCodes.AccountManage,
+        AuthorizationAction.ViewFinancialFields => WellKnownPermissionCodes.RecordViewFinancial,
+        AuthorizationAction.ExportConfidential => WellKnownPermissionCodes.RecordExportConfidential,
         _ => throw new InvalidOperationException($"Authorization action '{Action}' has no permission code."),
     };
 }

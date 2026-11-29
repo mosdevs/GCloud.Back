@@ -1,3 +1,4 @@
+using GovCloud.SharedKernel.Classification;
 using GovCloud.SharedKernel.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,8 +19,17 @@ public sealed class LabDbContext : GovCloudDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<LabNote>();
-        modelBuilder.Entity<LabProjectRow>()
-            .HasIndex(row => row.SubprojectId);
+        modelBuilder.Entity<LabProjectRow>(entity =>
+        {
+            entity.HasIndex(row => row.SubprojectId);
+            entity.Ignore(row => row.Classification);
+            entity.Property(row => row.ClassificationCode)
+                .IsRequired()
+                .HasDefaultValue(DataClassification.NormalCode);
+            entity.ToTable(table => table.HasCheckConstraint(
+                "ck_lab_project_row_classification_code",
+                "classification_code IN ('normal', 'internal', 'confidential')"));
+        });
         ApplyGovCloudConventions(modelBuilder);
     }
 }

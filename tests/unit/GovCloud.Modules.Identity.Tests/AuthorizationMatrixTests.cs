@@ -62,8 +62,8 @@ public sealed class AuthorizationMatrixTests
             false,
             new Cell(AuthorizationResourceType.StrategicDashboard, "V"),
             new Cell(AuthorizationResourceType.PlanProgress, "VA"),
-            new Cell(AuthorizationResourceType.CostPayment, "VA"),
-            new Cell(AuthorizationResourceType.ContractObligation, "V"),
+            new Cell(AuthorizationResourceType.CostPayment, "VAF"),
+            new Cell(AuthorizationResourceType.ContractObligation, "VF"),
             new Cell(AuthorizationResourceType.RiskIssueAction, "VA"),
             new Cell(AuthorizationResourceType.ChangeRequest, "VA"),
             new Cell(AuthorizationResourceType.ContractorEvaluation, "VA"),
@@ -75,8 +75,8 @@ public sealed class AuthorizationMatrixTests
             WellKnownRoleCodes.SubprojectManager,
             true,
             new Cell(AuthorizationResourceType.PlanProgress, "VA"),
-            new Cell(AuthorizationResourceType.CostPayment, "VA"),
-            new Cell(AuthorizationResourceType.ContractObligation, "V"),
+            new Cell(AuthorizationResourceType.CostPayment, "VAF"),
+            new Cell(AuthorizationResourceType.ContractObligation, "VF"),
             new Cell(AuthorizationResourceType.RiskIssueAction, "VRA"),
             new Cell(AuthorizationResourceType.ChangeRequest, "VR"),
             new Cell(AuthorizationResourceType.ContractorEvaluation, "VR"),
@@ -105,8 +105,8 @@ public sealed class AuthorizationMatrixTests
             WellKnownRoleCodes.Supervisor,
             false,
             new Cell(AuthorizationResourceType.PlanProgress, "VA"),
-            new Cell(AuthorizationResourceType.CostPayment, "VA"),
-            new Cell(AuthorizationResourceType.ContractObligation, "V"),
+            new Cell(AuthorizationResourceType.CostPayment, "VAF"),
+            new Cell(AuthorizationResourceType.ContractObligation, "VF"),
             new Cell(AuthorizationResourceType.RiskIssueAction, "VR"),
             new Cell(AuthorizationResourceType.ChangeRequest, "V"),
             new Cell(AuthorizationResourceType.ContractorEvaluation, "VR"),
@@ -174,6 +174,7 @@ public sealed class AuthorizationMatrixTests
     public void Export_is_ungranted_and_scope_flags_match_the_role_catalog()
     {
         Assert.DoesNotContain(AuthorizationMatrix.Grants, grant => grant.Action == AuthorizationAction.Export);
+        Assert.DoesNotContain(AuthorizationMatrix.Grants, grant => grant.Action == AuthorizationAction.ExportConfidential);
         Assert.DoesNotContain(
             AuthorizationMatrix.Grants,
             grant => grant.RoleCode == WellKnownRoleCodes.SystemAdministrator && grant.Action == AuthorizationAction.Approve);
@@ -205,6 +206,7 @@ public sealed class AuthorizationMatrixTests
                 'R' => AuthorizationAction.Register,
                 'A' => AuthorizationAction.Approve,
                 'M' => AuthorizationAction.ManageAccounts,
+                'F' => AuthorizationAction.ViewFinancialFields,
                 _ => throw new InvalidOperationException($"Unknown action symbol '{symbol}'."),
             });
         }
@@ -225,6 +227,8 @@ public sealed class AuthorizationMatrixTests
         AuthorizationAction.Approve => WellKnownPermissionCodes.WorkflowApprove,
         AuthorizationAction.Export => WellKnownPermissionCodes.RecordExport,
         AuthorizationAction.ManageAccounts => WellKnownPermissionCodes.AccountManage,
+        AuthorizationAction.ViewFinancialFields => WellKnownPermissionCodes.RecordViewFinancial,
+        AuthorizationAction.ExportConfidential => WellKnownPermissionCodes.RecordExportConfidential,
         _ => throw new InvalidOperationException($"No permission code for {action}."),
     };
 

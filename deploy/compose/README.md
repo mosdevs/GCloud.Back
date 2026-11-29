@@ -48,7 +48,7 @@ Compose keeps `POSTGRES_USER` (default `app`) as the cluster bootstrap superuser
 | `govcloud_migrator` | `ConnectionStrings:Migrator` (GovCloud.Migrator only) | `BYPASSRLS`, owns tables it creates |
 | `govcloud_app` | `ConnectionStrings:Primary` (Host and Worker) | `NOBYPASSRLS`, not the table owner |
 
-Project queries call `RlsSessionApplicator` inside an open transaction. That sets `govcloud.user_id`, `govcloud.allowed_subprojects` (PostgreSQL `uuid[]` text; empty means no project rows), `govcloud.max_classification`, and `govcloud.is_auditor`. The settings clear when the transaction ends. The HTTP pipeline does not call the applicator yet.
+Project queries call `RlsSessionApplicator` inside an open transaction. That sets `govcloud.user_id`, `govcloud.allowed_subprojects` (PostgreSQL `uuid[]` text; empty means no project rows), `govcloud.max_classification`, and `govcloud.is_auditor`. The settings clear when the transaction ends. The HTTP pipeline does not call the applicator yet. On `lab.lab_project_row`, a restrictive policy ANDs `govcloud.max_classification` with the subproject policy. Missing or unknown ceilings expose only `normal` rows.
 
 Volumes created before these roles existed still have tables owned by the bootstrap superuser. Reset with `down.ps1 -RemoveVolumes`, then migrate as `govcloud_migrator`.
 

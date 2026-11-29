@@ -5,8 +5,10 @@ namespace GovCloud.Modules.Identity.Contracts;
 /// Implementations use the supplied assignments and the requirements matrix.
 /// They do not read JWT role claims, and controllers must not branch on role codes.
 /// An HTTP boundary should answer every denial with a generic forbidden response; the stable code is for logs, not for clients.
-/// Row-level security is P061. Classification, financial field redaction, and confidential export are P062.
-/// Expiring extra access and the auditor mission window are P063.
+/// Row-level security is P061. List and get hide rows above the caller ceiling before a body is built.
+/// Financial amounts are omitted unless <c>record.view_financial</c> is allowed.
+/// Export of a confidential resource requires <c>record.export_confidential</c> and does not follow <c>record.export</c>.
+/// The base matrix grants neither export permission. Expiring extra access and the auditor mission window are P063.
 /// </summary>
 public interface IAuthorizationDecision
 {

@@ -10,4 +10,6 @@ public static class AuthorizationDenialCodes
     public const string SubjectInactive = "identity.authorization_subject_inactive";
 
     public const string Denied = "identity.authorization_denied";
+
+    public const string ConfidentialExportDenied = "identity.confidential_export_denied";
 }

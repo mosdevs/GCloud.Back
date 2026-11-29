@@ -11,7 +11,10 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// still be denied for a module the matrix does not mark with approve (steering on plan progress, contract owner).
 /// Starred roles (<see cref="AuthorizationGrant.RequiresExplicitScope"/>) match only an assignment scope id.
 /// An empty scope list is no data. Non-starred matrix roles match <see cref="ScopeKindDto.Program"/> only.
-/// Export is unggranted (confidential export is P062). Extra access with an expiry is P063.
+/// <see cref="AuthorizationAction.Export"/> and <see cref="AuthorizationAction.ExportConfidential"/> are both unggranted.
+/// Confidential export stays denied until an explicit grant exists. Extra access with an expiry is P063.
+/// <see cref="AuthorizationAction.ViewFinancialFields"/> is only on cost and contract, and only for the program manager,
+/// subproject manager, and supervisor. Other roles that can view those modules do not receive amounts (ACC-03).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,6 +35,7 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// </para>
 /// <para>
 /// Auditor: view every module when a program assignment exists. The mission window is P063 and is not applied.
+/// Auditor does not receive financial amounts or confidential export.
 /// </para>
 /// <para>
 /// Users and configuration, system administrator: matrix view + register (ث), and the RBAC verb
@@ -93,6 +97,7 @@ public static class AuthorizationMatrix
         AddMachine(grants);
         AddContractOwner(grants);
         AddBeneficiary(grants);
+        AddFinancialFieldView(grants);
         EnsureConsistent(grants);
         return grants
             .OrderBy(grant => grant.RoleCode, StringComparer.Ordinal)
@@ -179,6 +184,47 @@ public static class AuthorizationMatrix
         // §7 row 10 audit log: — | م | — | — | — | — | م (technical)
         Grant(grants, WellKnownRoleCodes.ProgramManager, AuthorizationResourceType.AuditLog, false, AuthorizationAction.View);
         Grant(grants, WellKnownRoleCodes.SystemAdministrator, AuthorizationResourceType.AuditLog, false, AuthorizationAction.View);
+    }
+
+    private static void AddFinancialFieldView(List<AuthorizationGrant> grants)
+    {
+        // ACC-03. Experts, steering, contractor, auditor, machine, contract owner, and system administrator stay without amounts.
+        Grant(
+            grants,
+            WellKnownRoleCodes.ProgramManager,
+            AuthorizationResourceType.CostPayment,
+            false,
+            AuthorizationAction.ViewFinancialFields);
+        Grant(
+            grants,
+            WellKnownRoleCodes.ProgramManager,
+            AuthorizationResourceType.ContractObligation,
+            false,
+            AuthorizationAction.ViewFinancialFields);
+        Grant(
+            grants,
+            WellKnownRoleCodes.SubprojectManager,
+            AuthorizationResourceType.CostPayment,
+            true,
+            AuthorizationAction.ViewFinancialFields);
+        Grant(
+            grants,
+            WellKnownRoleCodes.SubprojectManager,
+            AuthorizationResourceType.ContractObligation,
+            true,
+            AuthorizationAction.ViewFinancialFields);
+        Grant(
+            grants,
+            WellKnownRoleCodes.Supervisor,
+            AuthorizationResourceType.CostPayment,
+            false,
+            AuthorizationAction.ViewFinancialFields);
+        Grant(
+            grants,
+            WellKnownRoleCodes.Supervisor,
+            AuthorizationResourceType.ContractObligation,
+            false,
+            AuthorizationAction.ViewFinancialFields);
     }
 
     private static void AddAuditor(List<AuthorizationGrant> grants)
@@ -323,9 +369,25 @@ public static class AuthorizationMatrix
                 throw new InvalidOperationException("Authorization matrix contains an undefined action or resource.");
             }
 
-            if (grant.Action == AuthorizationAction.Export)
+            if (grant.Action is AuthorizationAction.Export or AuthorizationAction.ExportConfidential)
             {
-                throw new InvalidOperationException("record.export is not in the base matrix; confidential export is P062.");
+                throw new InvalidOperationException(
+                    "record.export and record.export_confidential are not in the base matrix. Confidential export stays denied.");
+            }
+
+            if (grant.Action == AuthorizationAction.ViewFinancialFields)
+            {
+                if (grant.ResourceType is not (AuthorizationResourceType.CostPayment or AuthorizationResourceType.ContractObligation))
+                {
+                    throw new InvalidOperationException("Financial field view is only valid on cost and contract resources.");
+                }
+
+                if (grant.RoleCode is not (WellKnownRoleCodes.ProgramManager
+                    or WellKnownRoleCodes.SubprojectManager
+                    or WellKnownRoleCodes.Supervisor))
+                {
+                    throw new InvalidOperationException($"'{grant.RoleCode}' is not granted financial field view.");
+                }
             }
 
             if (grant.RequiresOwnResult)

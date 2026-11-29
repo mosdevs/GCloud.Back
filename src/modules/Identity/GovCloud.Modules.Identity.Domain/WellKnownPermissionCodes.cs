@@ -9,5 +9,7 @@ public static class WellKnownPermissionCodes
     public const string RecordView = "record.view";
     public const string RecordRegister = "record.register";
     public const string RecordExport = "record.export";
+    public const string RecordViewFinancial = "record.view_financial";
+    public const string RecordExportConfidential = "record.export_confidential";
     public const string AccountManage = "account.manage";
 }

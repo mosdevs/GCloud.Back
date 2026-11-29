@@ -108,6 +108,14 @@ namespace GovCloud.Persistence.IntegrationTests.Migrations
                         .HasColumnName("business_code")
                         .HasComment("کد معنادار کسب‌وکار");
 
+                    b.Property<string>("ClassificationCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("normal")
+                        .HasColumnName("classification_code")
+                        .HasComment("طبقه‌بندی");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
@@ -140,6 +148,8 @@ namespace GovCloud.Persistence.IntegrationTests.Migrations
                     b.ToTable("lab_project_row", "lab", t =>
                         {
                             t.HasComment("ردیف آزمایشی محدوده زیرپروژه");
+
+                            t.HasCheckConstraint("ck_lab_project_row_classification_code", "classification_code IN ('normal', 'internal', 'confidential')");
                         });
                 });
 #pragma warning restore 612, 618

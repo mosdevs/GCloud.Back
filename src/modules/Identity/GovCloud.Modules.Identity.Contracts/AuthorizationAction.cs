@@ -11,4 +11,13 @@ public enum AuthorizationAction
     Approve = 3,
     Export = 4,
     ManageAccounts = 5,
+
+    /// <summary>ACC-03. Separate from <see cref="View"/>. Most roles do not receive it.</summary>
+    ViewFinancialFields = 6,
+
+    /// <summary>
+    /// ACC-04 confidential export. Separate from <see cref="Export"/>.
+    /// The base matrix does not grant it.
+    /// </summary>
+    ExportConfidential = 7,
 }

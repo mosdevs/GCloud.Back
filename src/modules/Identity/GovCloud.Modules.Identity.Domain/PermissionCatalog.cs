@@ -16,6 +16,8 @@ public static class PermissionCatalog
         (WellKnownPermissionCodes.RecordView, "مشاهده"),
         (WellKnownPermissionCodes.RecordRegister, "ثبت"),
         (WellKnownPermissionCodes.RecordExport, "خروجی"),
+        (WellKnownPermissionCodes.RecordViewFinancial, "مشاهده فیلد مالی"),
+        (WellKnownPermissionCodes.RecordExportConfidential, "خروجی محرمانه"),
         (WellKnownPermissionCodes.AccountManage, "مدیریت کاربران"),
     ];
 

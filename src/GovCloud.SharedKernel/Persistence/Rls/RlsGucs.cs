@@ -16,7 +16,10 @@ public static class RlsGucs
     public const string AllowedSubprojects = "govcloud.allowed_subprojects";
 
     /// <summary>
-    /// Classification ceiling for a later filter (P062). Stored now and not used as a row predicate yet.
+    /// Caller ceiling compared with the row classification (ACC-04).
+    /// Stable codes are <c>normal</c>, <c>internal</c>, and <c>confidential</c>.
+    /// Persian labels عادی، داخلی، and محرمانه are accepted. Missing or unknown text fails closed to normal.
+    /// On <c>lab.lab_project_row</c> the restrictive policy ANDs this ceiling with subproject isolation.
     /// </summary>
     public const string MaxClassification = "govcloud.max_classification";
 

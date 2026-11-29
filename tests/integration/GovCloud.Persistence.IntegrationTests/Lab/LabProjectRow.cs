@@ -1,3 +1,4 @@
+using GovCloud.SharedKernel.Classification;
 using GovCloud.SharedKernel.Persistence;
 using GovCloud.SharedKernel.Results;
 using GovCloud.SharedKernel.Time;
@@ -13,6 +14,14 @@ public sealed class LabProjectRow : Entity
     [ColumnDescription("شناسه زیرپروژه")]
     public Guid SubprojectId { get; private set; }
 
+    [ColumnDescription("طبقه‌بندی")]
+    public string ClassificationCode { get; private set; } = DataClassification.NormalCode;
+
+    public DataClassification Classification =>
+        DataClassification.TryParse(ClassificationCode, out var classification)
+            ? classification
+            : default;
+
     private LabProjectRow()
     {
     }
@@ -22,17 +31,32 @@ public sealed class LabProjectRow : Entity
         string businessCode,
         Instant createdAt,
         Guid createdBy,
-        Guid subprojectId)
+        Guid subprojectId,
+        DataClassification classification)
         : base(id, businessCode, createdAt, createdBy)
     {
         SubprojectId = subprojectId;
+        ClassificationCode = classification.Code;
     }
 
-    public static Result<LabProjectRow> Create(IClock clock, Guid actorId, string businessCode, Guid subprojectId)
+    public static Result<LabProjectRow> Create(IClock clock, Guid actorId, string businessCode, Guid subprojectId) =>
+        Create(clock, actorId, businessCode, subprojectId, DataClassification.Normal);
+
+    public static Result<LabProjectRow> Create(
+        IClock clock,
+        Guid actorId,
+        string businessCode,
+        Guid subprojectId,
+        DataClassification classification)
     {
         if (subprojectId == Guid.Empty)
         {
             return Result.Failure<LabProjectRow>(CommonErrors.RequiredField(nameof(SubprojectId)));
+        }
+
+        if (!classification.IsDefined)
+        {
+            return Result.Failure<LabProjectRow>(CommonErrors.RequiredField(nameof(ClassificationCode)));
         }
 
         var identity = NewIdentity(clock, businessCode);
@@ -42,6 +66,6 @@ public sealed class LabProjectRow : Entity
         }
 
         var (id, createdAt) = identity.Value;
-        return Result.Success(new LabProjectRow(id, businessCode, createdAt, actorId, subprojectId));
+        return Result.Success(new LabProjectRow(id, businessCode, createdAt, actorId, subprojectId, classification));
     }
 }

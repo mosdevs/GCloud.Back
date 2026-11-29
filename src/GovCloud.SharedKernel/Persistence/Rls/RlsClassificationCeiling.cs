@@ -1,8 +1,9 @@
 namespace GovCloud.SharedKernel.Persistence.Rls;
 
 /// <summary>
-/// Opaque classification ceiling stored in <see cref="RlsGucs.MaxClassification"/>.
-/// P062 chooses the vocabulary and the filter. This piece only rejects values that cannot round-trip as a single GUC.
+/// Sanitizes the text stored in <see cref="RlsGucs.MaxClassification"/>.
+/// Rank and the allowed vocabulary live in <see cref="GovCloud.SharedKernel.Classification.DataClassification"/>.
+/// Unknown text is stored when it is a single safe line, and the read path treats it as a normal ceiling.
 /// </summary>
 public static class RlsClassificationCeiling
 {

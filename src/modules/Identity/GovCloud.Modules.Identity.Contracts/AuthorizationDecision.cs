@@ -21,4 +21,9 @@ public sealed record AuthorizationDecision(bool IsAllowed, string? Code, string?
         false,
         AuthorizationDenialCodes.Denied,
         "این کنش روی منبع داده‌شده مجاز نیست.");
+
+    public static AuthorizationDecision ConfidentialExportDenied { get; } = new(
+        false,
+        AuthorizationDenialCodes.ConfidentialExportDenied,
+        "خروجی داده محرمانه مجوز جدا دارد.");
 }

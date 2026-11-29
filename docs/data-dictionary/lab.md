@@ -26,6 +26,7 @@
 | ستون | نوع | توضیح |
 | --- | --- | --- |
 | `business_code` | text | کد معنادار کسب‌وکار |
+| `classification_code` | text | طبقه‌بندی |
 | `created_at` | timestamp with time zone | زمان ایجاد |
 | `created_by` | uuid | ایجادکننده |
 | `deleted_at` | timestamp with time zone | زمان حذف منطقی |

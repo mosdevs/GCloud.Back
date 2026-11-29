@@ -1,15 +1,19 @@
 using GovCloud.Modules.Identity.Contracts;
 using GovCloud.Modules.Identity.Domain;
+using GovCloud.SharedKernel.Classification;
 
 namespace GovCloud.Modules.Identity.Application.Authorization;
 
 /// <summary>
 /// Pure decision engine. The source of truth is <see cref="AuthorizationMatrix"/>, not RolePermission rows
 /// and not JWT role claims. A starred assignment with an empty scope list grants nothing.
-/// P061 does not run here (no RLS / SET LOCAL). P062 does not run here (no classification or financial redaction;
-/// <see cref="AuthorizationAction.Export"/> stays denied). P063 does not run here (no expiring extra grant,
-/// and the auditor mission window is not applied — an auditor with a program assignment may view).
-/// Organization is not an attribute yet. This call is not an audit event (P071).
+/// P061 does not run here (no RLS / SET LOCAL). List and get classification filtering is
+/// <see cref="ClassifiedRecordAccess"/>; amount omission is <see cref="FinancialFieldAccess"/>.
+/// Export of a confidential resource is matched to <see cref="AuthorizationAction.ExportConfidential"/>
+/// and does not follow <see cref="AuthorizationAction.Export"/>. Neither export action is in the base matrix.
+/// P063 does not run here (no expiring extra grant, and the auditor mission window is not applied —
+/// an auditor with a program assignment may view). Organization is not an attribute yet.
+/// This call is not an audit event (P071).
 /// </summary>
 public sealed class AuthorizationDecisionService : IAuthorizationDecision
 {
@@ -35,10 +39,15 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
             return AuthorizationDecision.Denied;
         }
 
+        var confidentialExport = IsConfidentialExport(action, resource);
+        var actionToMatch = confidentialExport ? AuthorizationAction.ExportConfidential : action;
+
         var assignments = subject.Assignments;
         if (assignments is null || assignments.Count == 0)
         {
-            return AuthorizationDecision.Denied;
+            return confidentialExport
+                ? AuthorizationDecision.ConfidentialExportDenied
+                : AuthorizationDecision.Denied;
         }
 
         foreach (var assignment in assignments)
@@ -53,7 +62,7 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
                 continue;
             }
 
-            if (!AuthorizationMatrix.TryGet(assignment.RoleCode, resource.Type, action, out var grant))
+            if (!AuthorizationMatrix.TryGet(assignment.RoleCode, resource.Type, actionToMatch, out var grant))
             {
                 continue;
             }
@@ -71,7 +80,25 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
             return AuthorizationDecision.Allow;
         }
 
-        return AuthorizationDecision.Denied;
+        return confidentialExport
+            ? AuthorizationDecision.ConfidentialExportDenied
+            : AuthorizationDecision.Denied;
+    }
+
+    private static bool IsConfidentialExport(AuthorizationAction action, AuthorizationResource resource)
+    {
+        if (action == AuthorizationAction.ExportConfidential)
+        {
+            return true;
+        }
+
+        if (action != AuthorizationAction.Export)
+        {
+            return false;
+        }
+
+        return DataClassification.TryParse(resource.ClassificationCode, out var classification)
+            && classification == DataClassification.Confidential;
     }
 
     private static bool RoleFitsAccount(AccountKindDto kind, string roleCode)

@@ -15,7 +15,13 @@ public sealed class PermissionCatalogTests
         Assert.Contains(
             PermissionCatalog.Definitions,
             item => item.Code == WellKnownPermissionCodes.WorkflowApprove);
-        Assert.Equal(5, PermissionCatalog.Definitions.Count);
+        Assert.Equal(7, PermissionCatalog.Definitions.Count);
+        Assert.Contains(
+            PermissionCatalog.Definitions,
+            item => item.Code == WellKnownPermissionCodes.RecordViewFinancial);
+        Assert.Contains(
+            PermissionCatalog.Definitions,
+            item => item.Code == WellKnownPermissionCodes.RecordExportConfidential);
 
         var created = PermissionCatalog.CreateDefinitions(_clock, ActorId);
         Assert.True(created.IsSuccess);

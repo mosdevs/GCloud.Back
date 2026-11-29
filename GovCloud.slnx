@@ -32,6 +32,7 @@
   </Folder>
   <Folder Name="/tests/unit/">
     <Project Path="tests/unit/GovCloud.Modules.Identity.Tests/GovCloud.Modules.Identity.Tests.csproj" />
+    <Project Path="tests/unit/GovCloud.Modules.Audit.Tests/GovCloud.Modules.Audit.Tests.csproj" />
     <Project Path="tests/unit/GovCloud.SharedKernel.Tests/GovCloud.SharedKernel.Tests.csproj" />
   </Folder>
   <Folder Name="/workflows/" />
@@ -50,6 +51,12 @@
     <Project Path="src/modules/Identity/GovCloud.Modules.Identity.Contracts/GovCloud.Modules.Identity.Contracts.csproj" />
     <Project Path="src/modules/Identity/GovCloud.Modules.Identity.Domain/GovCloud.Modules.Identity.Domain.csproj" />
     <Project Path="src/modules/Identity/GovCloud.Modules.Identity.Infrastructure/GovCloud.Modules.Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/modules/Audit/">
+    <Project Path="src/modules/Audit/GovCloud.Modules.Audit.Application/GovCloud.Modules.Audit.Application.csproj" />
+    <Project Path="src/modules/Audit/GovCloud.Modules.Audit.Contracts/GovCloud.Modules.Audit.Contracts.csproj" />
+    <Project Path="src/modules/Audit/GovCloud.Modules.Audit.Domain/GovCloud.Modules.Audit.Domain.csproj" />
+    <Project Path="src/modules/Audit/GovCloud.Modules.Audit.Infrastructure/GovCloud.Modules.Audit.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/architecture/">

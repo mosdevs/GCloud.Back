@@ -25,9 +25,12 @@ foreach (var module in ordered)
 {
     await Console.Out.WriteLineAsync($"Applying migrations for schema «{module.Schema}»...");
     await module.ApplyMigrationsAsync(connectionString);
-    await RuntimeRoleGrants.ApplyAsync(grantConnection, module.Schema);
+    await RuntimeRoleGrants.ApplyAsync(grantConnection, module.Schema, module.RuntimePrivileges);
+    var grant = module.RuntimePrivileges == RuntimeTablePrivileges.AppendOnly
+        ? "SELECT, INSERT"
+        : "SELECT, INSERT, UPDATE, DELETE";
     await Console.Out.WriteLineAsync(
-        $"Granted runtime DML on schema «{module.Schema}» to {DatabaseRoles.App}.");
+        $"Granted runtime {grant} on schema «{module.Schema}» to {DatabaseRoles.App}.");
 }
 
 await Console.Out.WriteLineAsync("Migrations complete.");

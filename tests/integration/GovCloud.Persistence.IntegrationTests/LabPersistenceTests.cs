@@ -1,8 +1,10 @@
 using GovCloud.Persistence.IntegrationTests.Lab;
 using GovCloud.SharedKernel.Persistence;
 using GovCloud.SharedKernel.Persistence.EntityFramework;
+using GovCloud.SharedKernel.Persistence.Rls;
 using GovCloud.SharedKernel.Time;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace GovCloud.Persistence.IntegrationTests;
 
@@ -104,6 +106,27 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
             child.ExitCode == 0,
             $"Migrator exit {child.ExitCode}. stdout: {stdout} stderr: {stderr}");
         Assert.Contains("identity", stdout, StringComparison.OrdinalIgnoreCase);
+        var identityAt = stdout.IndexOf("identity", StringComparison.OrdinalIgnoreCase);
+        var auditAt = stdout.IndexOf("audit", StringComparison.OrdinalIgnoreCase);
+        Assert.True(auditAt > identityAt, stdout);
+        Assert.Contains("SELECT, INSERT", stdout, StringComparison.Ordinal);
+
+        await using var superuser = new NpgsqlConnection(fixture.SuperuserConnectionString);
+        await superuser.OpenAsync();
+        await using var privilege = new NpgsqlCommand(
+            $"""
+            SELECT has_table_privilege('{DatabaseRoles.App}', 'audit.events', 'UPDATE'),
+                   has_table_privilege('{DatabaseRoles.App}', 'audit.events', 'DELETE'),
+                   has_table_privilege('{DatabaseRoles.App}', 'audit.events', 'INSERT'),
+                   has_table_privilege('{DatabaseRoles.App}', 'audit.events', 'SELECT')
+            """,
+            superuser);
+        await using var reader = await privilege.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(reader.GetBoolean(0));
+        Assert.False(reader.GetBoolean(1));
+        Assert.True(reader.GetBoolean(2));
+        Assert.True(reader.GetBoolean(3));
     }
 
     [Fact]

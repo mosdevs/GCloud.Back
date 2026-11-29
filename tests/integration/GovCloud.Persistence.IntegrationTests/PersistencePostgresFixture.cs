@@ -1,5 +1,7 @@
+using GovCloud.Modules.Audit.Infrastructure.Persistence;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using GovCloud.Persistence.IntegrationTests.Lab;
+using GovCloud.SharedKernel.Persistence;
 using GovCloud.SharedKernel.Persistence.Rls;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -59,10 +61,12 @@ public sealed class PersistencePostgresFixture : IAsyncLifetime
 
         await new LabModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
         await new IdentityModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
+        await new AuditModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
 
         await using var migrator = new NpgsqlConnection(MigratorConnectionString);
         await migrator.OpenAsync();
         await RuntimeRoleGrants.ApplyAsync(migrator, "identity");
+        await RuntimeRoleGrants.ApplyAsync(migrator, "audit", RuntimeTablePrivileges.AppendOnly);
     }
 
     public async Task DisposeAsync() => await _postgres.DisposeAsync();

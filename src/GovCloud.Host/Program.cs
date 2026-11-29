@@ -1,4 +1,5 @@
 using GovCloud.Host;
+using GovCloud.Modules.Audit.Infrastructure;
 using GovCloud.Modules.Identity.Infrastructure;
 using GovCloud.SharedKernel.Classification;
 
@@ -8,6 +9,7 @@ builder.Services.AddGovCloudProblemDetails();
 builder.Services.AddGovCloudOpenApi();
 builder.Services.AddGovCloudHealthChecks();
 builder.Services.AddGovCloudMessaging(builder.Configuration);
+builder.Services.AddAuditModule(builder.Configuration);
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddGovCloudAuthentication(builder.Configuration);
 // After the default providers from CreateBuilder, and after modules that add their own.

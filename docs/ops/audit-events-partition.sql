@@ -1,5 +1,7 @@
--- Design sketch: monthly RANGE partitioning for audit.events (Gregorian UTC months).
--- Not applied by EF migrations in stage 4; operational DDL for DBA review.
+-- P043 design sketch: monthly RANGE partitioning for audit.events (Gregorian UTC months).
+-- Not executed. P070 applies the real table, hash columns, and privileges from
+-- src/modules/Audit/GovCloud.Modules.Audit.Infrastructure/Persistence/Scripts/001_audit_events.sql.
+-- The hash chain is not per partition: the first event of a UTC day links to the previous day's tip.
 
 CREATE SCHEMA IF NOT EXISTS audit;
 

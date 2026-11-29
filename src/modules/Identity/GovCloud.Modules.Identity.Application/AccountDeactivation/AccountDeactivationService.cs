@@ -1,4 +1,6 @@
+using GovCloud.Modules.Audit.Contracts;
 using GovCloud.Modules.Identity.Domain;
+using GovCloud.SharedKernel.Classification;
 using GovCloud.SharedKernel.Results;
 using GovCloud.SharedKernel.Time;
 using Microsoft.Extensions.Logging;
@@ -11,6 +13,9 @@ public sealed class AccountDeactivationService(
     IKeycloakSessionRevoker sessionRevoker,
     ILogger<AccountDeactivationService> logger) : IAccountDeactivationService
 {
+    public const string ActiveRole = "system";
+    public const string EntityType = "identity.user_account";
+
     public async Task<Result> DeactivateAsync(DeactivateUserAccount command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -39,7 +44,18 @@ public sealed class AccountDeactivationService(
             reason,
             command.TraceId,
             clock);
-        var commit = await store.CommitDisableAsync(account, message, cancellationToken);
+        var audit = new AuditEventDraft(
+            command.ActorId,
+            ActiveRole,
+            AuditActions.AccessChange,
+            EntityType,
+            account.Id,
+            SubprojectId: null,
+            DataClassification.Normal.Code,
+            ClientIp: null,
+            command.TraceId,
+            [AuditChangeField.Value("status", "active", "disabled")]);
+        var commit = await store.CommitDisableAsync(account, message, audit, cancellationToken);
         if (commit.IsFailure)
         {
             return commit;

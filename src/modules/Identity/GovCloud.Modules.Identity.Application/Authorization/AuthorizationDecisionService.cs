@@ -14,7 +14,8 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// Expiring extra access is applied only when <see cref="AuthorizationSubjectComposer"/> has already copied
 /// the grants that are active at the decision time. An auditor assignment is skipped unless
 /// <see cref="AuthorizationSubject.AuditorMissionActive"/> is true (half-open mission window).
-/// Organization is not an attribute yet. This call is not an audit event (P071).
+/// Organization is not an attribute yet. Confidential view audit is
+/// <see cref="ConfidentialViewAccess"/>, not this pure decision call.
 /// </summary>
 public sealed class AuthorizationDecisionService : IAuthorizationDecision
 {

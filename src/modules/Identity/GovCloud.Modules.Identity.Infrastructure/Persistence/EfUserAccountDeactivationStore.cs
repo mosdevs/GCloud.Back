@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using GovCloud.Modules.Audit.Contracts;
 using GovCloud.Modules.Identity.Application;
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.SharedKernel.Messaging;
@@ -13,6 +14,7 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence;
 
 internal sealed class EfUserAccountDeactivationStore(
     IdentityDbContext db,
+    IAuditOutcomeRecorder audit,
     ILogger<EfUserAccountDeactivationStore> logger) : IUserAccountDeactivationStore
 {
     private const string OutboxSchema = "identity";
@@ -27,10 +29,12 @@ internal sealed class EfUserAccountDeactivationStore(
     public async Task<Result> CommitDisableAsync(
         UserAccount account,
         OutboxMessage message,
+        AuditEventDraft accessChangeAudit,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(accessChangeAudit);
 
         if (!string.Equals(message.Type, AccountDeactivationEventTypes.Deactivated, StringComparison.Ordinal))
         {
@@ -84,6 +88,17 @@ internal sealed class EfUserAccountDeactivationStore(
                 OutboxSchema,
                 message,
                 cancellationToken);
+            var audited = await audit.AccessChangeAsync(
+                accessChangeAudit,
+                transaction.GetDbTransaction(),
+                cancellationToken);
+            if (audited.IsFailure)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                completed = true;
+                return Result.Failure(audited.Error);
+            }
+
             await transaction.CommitAsync(cancellationToken);
             completed = true;
             return Result.Success();

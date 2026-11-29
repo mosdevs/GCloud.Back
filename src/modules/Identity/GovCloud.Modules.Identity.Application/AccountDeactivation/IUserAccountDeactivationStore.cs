@@ -1,3 +1,4 @@
+using GovCloud.Modules.Audit.Contracts;
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.SharedKernel.Messaging;
 using GovCloud.SharedKernel.Results;
@@ -11,5 +12,6 @@ public interface IUserAccountDeactivationStore
     Task<Result> CommitDisableAsync(
         UserAccount account,
         OutboxMessage message,
+        AuditEventDraft accessChangeAudit,
         CancellationToken cancellationToken);
 }

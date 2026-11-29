@@ -13,12 +13,12 @@ public static class LocalAccountLookupClassifier
 
         if (account.IsDeleted || account.Status != AccountStatus.Active)
         {
-            return LocalAccountLookup.Disabled();
+            return LocalAccountLookup.Disabled(account.Id);
         }
 
         if (!Enum.IsDefined(account.Kind))
         {
-            return LocalAccountLookup.Disabled();
+            return LocalAccountLookup.Disabled(account.Id);
         }
 
         return LocalAccountLookup.Active(UserAccountMapper.ToAuthenticatedAccount(account));

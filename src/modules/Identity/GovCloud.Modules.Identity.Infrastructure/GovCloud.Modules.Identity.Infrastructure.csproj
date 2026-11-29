@@ -4,6 +4,7 @@
     <ProjectReference Include="..\GovCloud.Modules.Identity.Application\GovCloud.Modules.Identity.Application.csproj" />
     <ProjectReference Include="..\GovCloud.Modules.Identity.Domain\GovCloud.Modules.Identity.Domain.csproj" />
     <ProjectReference Include="..\GovCloud.Modules.Identity.Contracts\GovCloud.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Audit\GovCloud.Modules.Audit.Contracts\GovCloud.Modules.Audit.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

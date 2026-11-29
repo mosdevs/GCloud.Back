@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GovCloud.Modules.Audit.Contracts;
 using GovCloud.Modules.Identity.Application;
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.SharedKernel.Messaging;
@@ -40,6 +41,9 @@ public sealed class Usr03AccountDeactivationTests
         Assert.Equal([SubprojectId], assignment.ScopeIds);
         Assert.Null(assignment.DeletedAt);
         Assert.Equal(1, store.CommitCalls);
+        Assert.NotNull(store.AccessChangeAudit);
+        Assert.Equal(AuditActions.AccessChange, store.AccessChangeAudit.Action);
+        Assert.Equal(account.Id, store.AccessChangeAudit.EntityId);
         Assert.True(revoker.CalledAfterCommit);
         Assert.Equal([account.KeycloakSubjectId], revoker.Subjects);
         Assert.Empty(logger.Entries);
@@ -261,9 +265,12 @@ public sealed class Usr03AccountDeactivationTests
             return Task.FromResult<UserAccount?>(Account);
         }
 
+        public AuditEventDraft? AccessChangeAudit { get; private set; }
+
         public Task<Result> CommitDisableAsync(
             UserAccount account,
             OutboxMessage message,
+            AuditEventDraft accessChangeAudit,
             CancellationToken cancellationToken)
         {
             CommitCalls++;
@@ -273,6 +280,7 @@ public sealed class Usr03AccountDeactivationTests
             }
 
             Message = message;
+            AccessChangeAudit = accessChangeAudit;
             Committed = true;
             return Task.FromResult(Result.Success());
         }

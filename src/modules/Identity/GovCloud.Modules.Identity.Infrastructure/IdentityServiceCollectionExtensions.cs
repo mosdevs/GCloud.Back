@@ -34,6 +34,8 @@ public static class IdentityServiceCollectionExtensions
 
         // In-memory matrix. Registered even when the Identity database is not configured.
         services.AddSingleton<IAuthorizationDecision, AuthorizationDecisionService>();
+        services.AddSingleton<ConfidentialViewAccess>();
+        services.AddSingleton<LoginAudit>();
 
         var connectionString = configuration.GetConnectionString("Primary");
         if (string.IsNullOrWhiteSpace(connectionString))

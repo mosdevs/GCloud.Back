@@ -1,3 +1,6 @@
+using GovCloud.Modules.Audit.Application;
+using GovCloud.Modules.Audit.Contracts;
+using GovCloud.Modules.Audit.Infrastructure.Persistence;
 using GovCloud.Modules.Identity.Application;
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
@@ -128,15 +131,40 @@ public sealed class Usr03AccountDeactivationPersistenceTests(PersistencePostgres
             Assert.DoesNotContain("access_token", payload, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("trace-usr03", traceId);
         }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                """
+                SELECT action, entity_id, change_summary::text
+                FROM audit.events
+                WHERE action = @action
+                  AND entity_id = @entityId
+                """;
+            command.Parameters.AddWithValue("action", AuditActions.AccessChange);
+            command.Parameters.AddWithValue("entityId", userId);
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(AuditActions.AccessChange, reader.GetString(0));
+            Assert.Equal(userId, reader.GetGuid(1));
+            var summary = reader.GetString(2);
+            Assert.Contains("status", summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("پایان دسترسی", summary, StringComparison.Ordinal);
+            Assert.False(await reader.ReadAsync());
+        }
     }
 
-    private static IAccountDeactivationService CreateService(
+    private IAccountDeactivationService CreateService(
         IdentityDbContext context,
         IClock clock,
         RecordingRevoker revoker)
     {
         context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.TrackAll;
-        var store = new EfUserAccountDeactivationStore(context, NullLogger<EfUserAccountDeactivationStore>.Instance);
+        var writer = new AuditEventWriter(new NpgsqlAuditEventStore(fixture.AppConnectionString), clock);
+        var store = new EfUserAccountDeactivationStore(
+            context,
+            new AuditOutcomeRecorder(writer),
+            NullLogger<EfUserAccountDeactivationStore>.Instance);
         return new AccountDeactivationService(
             clock,
             store,

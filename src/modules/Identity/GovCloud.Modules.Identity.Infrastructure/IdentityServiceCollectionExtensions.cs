@@ -58,6 +58,14 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IAccountDeactivationService, AccountDeactivationService>();
         services.AddScoped<IContractEndedQuery, EfContractEndedQuery>();
         services.AddScoped<IContractEndedHandler, ContractEndedHandler>();
+        services.AddScoped<IKeycloakRevocationQueue>(_ => new NpgsqlKeycloakRevocationQueue(connectionString));
+        services.AddScoped<KeycloakRevocationProcessor>();
+        services.AddScoped<IKeycloakSecurityEventInbox>(provider => new NpgsqlKeycloakSecurityEventInbox(
+            connectionString,
+            provider.GetRequiredService<IOptions<KeycloakAdminOptions>>().Value.Realm.Trim(),
+            provider.GetRequiredService<GovCloud.Modules.Audit.Contracts.IAuditEventWriter>()));
+        services.AddScoped<KeycloakSecurityEventImporter>();
+        services.AddHostedService<IdentitySecurityWorker>();
         AddKeycloakAdmin(services, configuration);
         return services;
     }
@@ -82,7 +90,7 @@ public static class IdentityServiceCollectionExtensions
         var enabled = bool.TryParse(section["Enabled"], out var parsed) && parsed;
         if (!enabled || string.IsNullOrWhiteSpace(section["BaseUrl"]))
         {
-            services.AddSingleton<IKeycloakSessionRevoker, NoOpKeycloakSessionRevoker>();
+            services.AddSingleton<IKeycloakSessionRevoker, UnavailableKeycloakSessionRevoker>();
             services.AddSingleton<IKeycloakMfaMarker, DisabledKeycloakMfaMarker>();
         }
         else
@@ -92,6 +100,7 @@ public static class IdentityServiceCollectionExtensions
         }
 
         services.AddScoped<IMfaEnrollmentSync, KeycloakMfaEnrollmentSync>();
+        AddKeycloakAdminHttpClient<IKeycloakSecurityEventSource, KeycloakAdminSecurityEventSource>(services);
     }
 
     private static void AddKeycloakAdminHttpClient<TClient, TImplementation>(IServiceCollection services)

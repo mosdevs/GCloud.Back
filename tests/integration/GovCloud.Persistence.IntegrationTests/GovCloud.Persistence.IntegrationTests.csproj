@@ -20,6 +20,10 @@
     <ProjectReference Include="..\..\..\src\modules\Audit\GovCloud.Modules.Audit.Application\GovCloud.Modules.Audit.Application.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Audit\GovCloud.Modules.Audit.Domain\GovCloud.Modules.Audit.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\modules\Audit\GovCloud.Modules.Audit.Contracts\GovCloud.Modules.Audit.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Coding\GovCloud.Modules.Coding.Infrastructure\GovCloud.Modules.Coding.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Coding\GovCloud.Modules.Coding.Application\GovCloud.Modules.Coding.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Coding\GovCloud.Modules.Coding.Domain\GovCloud.Modules.Coding.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\modules\Coding\GovCloud.Modules.Coding.Contracts\GovCloud.Modules.Coding.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

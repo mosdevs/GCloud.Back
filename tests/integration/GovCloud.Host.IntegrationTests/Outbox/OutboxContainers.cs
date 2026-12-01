@@ -1,5 +1,8 @@
+using GovCloud.Modules.Identity.Application;
 using GovCloud.SharedKernel.Messaging;
-using MassTransit;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -32,13 +35,16 @@ public sealed class OutboxFixture : IAsyncLifetime
         .WithPassword("outbox-test")
         .Build();
 
-    private IHost _consumerHost = null!;
+    private IConnection _consumerConnection = null!;
+    private IChannel _consumerChannel = null!;
 
     public string PostgresConnectionString => _postgres.GetConnectionString();
 
     public string RabbitMqConnectionString => _rabbitMq.GetConnectionString();
 
     public OutboxRecordingSink Sink { get; } = new();
+
+    public RecordingContractEndedHandler ContractHandler { get; } = new();
 
     public DuplicateGuard Guard { get; } = new();
 
@@ -62,28 +68,26 @@ public sealed class OutboxFixture : IAsyncLifetime
             await command.ExecuteNonQueryAsync();
         }
 
-        _consumerHost = Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder()
-            .ConfigureServices(services =>
-            {
-                services.AddSingleton(Sink);
-                services.AddSingleton(Guard);
-                services.AddMassTransit(bus =>
-                {
-                    bus.AddConsumer<OutboxRecordingConsumer>();
-                    bus.UsingRabbitMq((context, configurator) =>
-                    {
-                        configurator.Host(RabbitMqConnectionString);
-                        configurator.ReceiveEndpoint("govcloud-outbox-probe", endpoint =>
-                        {
-                            endpoint.ConfigureConsumer<OutboxRecordingConsumer>(context);
-                        });
-                    });
-                });
-            })
-            .Build();
-        await _consumerHost.StartAsync();
+        _consumerConnection = await new ConnectionFactory { Uri = new Uri(RabbitMqConnectionString) }.CreateConnectionAsync();
+        _consumerChannel = await _consumerConnection.CreateChannelAsync();
+        await _consumerChannel.ExchangeDeclareAsync(RabbitMqOutboxTransport.Exchange, ExchangeType.Topic, true, false);
+        await _consumerChannel.QueueDeclareAsync("govcloud-outbox-probe", true, false, false);
+        await _consumerChannel.QueueBindAsync("govcloud-outbox-probe", RabbitMqOutboxTransport.Exchange, "probe.saved");
+        var consumer = new AsyncEventingBasicConsumer(_consumerChannel);
+        consumer.ReceivedAsync += async (_, delivery) =>
+        {
+            var message = JsonSerializer.Deserialize<OutboxMessage>(delivery.Body.Span)!;
+            var trace = delivery.BasicProperties.Headers is not null
+                && delivery.BasicProperties.Headers.TryGetValue("traceId", out var header) && header is byte[] bytes
+                ? System.Text.Encoding.UTF8.GetString(bytes) : "missing";
+            Sink.HeaderTraces[message.MessageId] = trace;
+            Sink.RecordDelivery(message.MessageId);
+            if (Guard.TryAccept(message.MessageId)) Sink.Record(message);
+            await _consumerChannel.BasicAckAsync(delivery.DeliveryTag, false);
+        };
+        await _consumerChannel.BasicConsumeAsync("govcloud-outbox-probe", false, consumer);
 
-        Factory = new OutboxWebFactory(PostgresConnectionString, RabbitMqConnectionString);
+        Factory = new OutboxWebFactory(PostgresConnectionString, RabbitMqConnectionString, ContractHandler);
         _ = Factory.CreateClient();
         await Task.Delay(TimeSpan.FromSeconds(2));
     }
@@ -91,8 +95,8 @@ public sealed class OutboxFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         Factory.Dispose();
-        await _consumerHost.StopAsync();
-        _consumerHost.Dispose();
+        await _consumerChannel.DisposeAsync();
+        await _consumerConnection.DisposeAsync();
 
         await using (var connection = new NpgsqlConnection(PostgresConnectionString))
         {
@@ -112,7 +116,7 @@ public sealed class OutboxCollection : ICollectionFixture<OutboxFixture>
     public const string Name = "outbox-containers";
 }
 
-public sealed class OutboxWebFactory(string postgresConnectionString, string rabbitMqConnectionString)
+public sealed class OutboxWebFactory(string postgresConnectionString, string rabbitMqConnectionString, RecordingContractEndedHandler handler)
     : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -138,6 +142,7 @@ public sealed class OutboxWebFactory(string postgresConnectionString, string rab
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter, OutboxProbeStartupFilter>();
+            services.AddSingleton<IContractEndedHandler>(handler);
         });
     }
 }

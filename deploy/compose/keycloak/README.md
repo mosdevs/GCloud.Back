@@ -14,6 +14,8 @@ Development Keycloak imports the **govcloud** realm from `import/govcloud-realm.
 
 Business roles and authorization remain in the local identity schema (piece **P051**), not in Keycloak realm roles beyond defaults.
 
+The import explicitly defines every client scope it references. `basic` supplies the real user `sub` and session `auth_time`; `profile`, `email`, `web-origins`, and `acr` retain the standard Keycloak claims. `roles` maps resolved realm/client roles and their audiences, and is attached only to the identity admin client. An explicit `clientScopes` import does not fill in undeclared built-in scopes automatically.
+
 ## Security defaults in the imported realm (SEC-02)
 
 - Public registration off; password reset off (contractor invite is application-owned later).
@@ -29,23 +31,41 @@ Dev issuer for Host JWT later (**P052**): `http://127.0.0.1:8080/realms/govcloud
 
 `govcloud-identity-admin` is a confidential service account. Its secret is `${KEYCLOAK_IDENTITY_ADMIN_CLIENT_SECRET}`. The imported client does **not** receive `realm-management` / `manage-users` automatically: Keycloak creates `service-account-govcloud-identity-admin` when the client is imported, and assigning that role in the same realm JSON is unreliable (duplicate service-account user). Host calls stay fail-closed until the role is granted.
 
+`fullScopeAllowed` stays **false** on every GovCloud client. The identity admin client's dedicated role scope permits only `realm-management` / `manage-users` and `view-events`; the service account must also be explicitly granted those roles. Its token contains the intersection of assigned roles and allowed scope roles. A role scope mapping is not a service-account privilege grant.
+
+Keycloak **26.8.2** additionally requires the `kc-admin-api` scope and the realm Admin REST API URL in the token's audience. Only `govcloud-identity-admin` receives that scope by default. Its built-in `oidc-admin-api-audience-mapper` computes the audience from the server's configured frontend URL; it is not a hardcoded API URL or the GovCloud API audience. Keep Keycloak's audience check enabled. See the [26.8.2 upgrading guide](https://www.keycloak.org/docs/26.8.2/upgrading/#admin-rest-api-now-enforces-an-audience-check) and [matching mapper source](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/mappers/AdminApiAudienceMapper.java).
+
 After a fresh import (see IGNORE_EXISTING below), from `deploy/compose`:
 
 ```powershell
 # From deploy/compose. Admin user and password are KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD in .env.
 docker compose -f compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://127.0.0.1:8080 --realm master --user $env:KEYCLOAK_ADMIN --password $env:KEYCLOAK_ADMIN_PASSWORD
 docker compose -f compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r govcloud --uusername service-account-govcloud-identity-admin --cclientid realm-management --rolename manage-users
+docker compose -f compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r govcloud --uusername service-account-govcloud-identity-admin --cclientid realm-management --rolename view-events
 ```
 
-Load those two variables into the PowerShell session from `.env` first. Do not commit the password. The Host setting `Identity:KeycloakAdmin:Enabled` stays **false** until this client can call the Admin API. With the flag false, local deactivation still rejects the next API JWT; Keycloak sessions are not revoked.
+Load those two variables into the PowerShell session from `.env` first. Do not commit the password. The Host setting `Identity:KeycloakAdmin:Enabled` stays **false** until this client can call the Admin API. With the flag false, local deactivation rejects the next API JWT and returns `identity.session_revocation_pending`; its durable logout job remains queued. No remote logout is reported as successful. Enable the setting after granting both roles so recovery and event import run.
 
-An existing **govcloud** realm is not updated on container restart. Recreate the Keycloak database to import this client. The same `manage-users` role lets the Host write `govcloud.mfa` (P055).
+An existing **govcloud** realm is not updated on container restart. Apply the explicit update steps below. The same `manage-users` role lets the Host write `govcloud.mfa` (P055).
 
 ## Import behavior
 
 Keycloak uses **IGNORE_EXISTING** for realm import: if the **govcloud** realm already exists in the keycloak Postgres database, startup **skips** re-import and changes to `govcloud-realm.json` do not apply automatically. Client secrets from `${KEYCLOAK_*}` are resolved **once at import** and stored in Postgres; changing `.env` alone does not rotate them.
 
-Preferred re-import (keeps `govcloud` / other DBs):
+### Updating an existing realm
+
+1. Back up the existing realm/database under the environment's approved procedure. Keep remote administration disabled in the Host until verification succeeds.
+2. As a realm administrator, create or update the scopes and their mappers from `import/govcloud-realm.json`: `basic`, `roles`, `web-origins`, `acr`, `profile`, `email`, `govcloud-api-audience`, and `kc-admin-api`. Update existing scope objects in place, preserving their IDs, unrelated realm configuration, users, and client secrets.
+3. Match each GovCloud client's default/optional scope assignments to the JSON. Keep `fullScopeAllowed` off. In **Clients > govcloud-identity-admin > Client scopes > dedicated scope > Scope**, assign only `realm-management` / `manage-users` and `view-events`. Do not add these role scope mappings, the `roles` scope, or `kc-admin-api` to the web/machine clients.
+4. Grant the identity admin service account the two required roles using the explicit commands above. These assignments remain an administrator action, separate from the realm's allowed role scope mappings.
+5. Apply the browser flow, authentication reference configurations, and admin-only `govcloud.mfa` profile attribute from the same JSON if the realm predates them. Retain password/OTP authentication and PKCE requirements.
+6. Obtain fresh tokens after the update. Verify a protected user's login requires OTP, its access token has the real `sub` and signed `pwd`/`otp` AMR, and the identity admin token carries `kc-admin-api`, the computed Admin REST audience, and only its assigned in-scope management roles. Verify the required Admin REST operations before enabling Host remote administration. Do not print or save bearer tokens in diagnostic logs.
+
+The version-matched [OIDC scope factory](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/protocol/oidc/OIDCLoginProtocolFactory.java) defines the standard mappers. The [service account documentation](https://www.keycloak.org/docs/latest/server_admin/index.html#_service_accounts) explains role assignment versus role scope mappings. Restarting with `--import-realm` does not perform these updates.
+
+### Disposable development re-import
+
+The following procedure destroys all users, sessions, keys, and configuration in the **keycloak** database. Use it only for a disposable development realm whose data can be discarded; it preserves the separate `govcloud` application database. Use the update procedure above for an existing persistent realm.
 
 ```powershell
 # from deploy/compose
@@ -69,7 +89,11 @@ Keycloak 26 user profile ignores undeclared attributes by default. The realm imp
 
 The Host sets `govcloud.mfa=required` when a contractor invitation is issued, then revokes existing sessions so a password-only session cannot continue. With `Identity:KeycloakAdmin:Enabled` false (the default until `manage-users` is granted), that marker is unavailable and invitation issue fails closed with `identity.mfa_marker_unavailable`. It does not store an invitation that could log in without a second factor.
 
-An existing **govcloud** realm is not updated on restart (`IGNORE_EXISTING`). Re-import with the database recreate steps above before expecting this flow.
+For every effective external or approver role, including temporary grants, Host also requires issuer-signed `amr` values `pwd` and `otp`. The password and OTP executions set their actual authentication references and the `oidc-amr-mapper` adds those references to access tokens. An `acr=2` claim or the MFA user attribute alone is insufficient. A legacy approver without evidence is denied and the Host attempts to set its MFA marker and revoke its old session; the next login must complete OTP. Internal roles outside the protected list retain their existing login behavior.
+
+The identity security worker polls authenticated Admin REST `GET /admin/realms/govcloud/events` for failed logins and lockouts. It uses closed ascending time windows, durable pagination, a five-minute overlap and event-ID deduplication. Audit insertion, inbox receipt and checkpoint advancement commit together. It stores safe metadata and the original source time; passwords, tokens, usernames and arbitrary details are discarded. Keycloak event retention is 30 days, so monitor recovery failures and restore polling before that outage window. Delays longer than the overlap require an operator backfill; the application does not claim to recover events that Keycloak has deleted. The worker also retries durable session logout jobs with leases and bounded backoff. See ADR 0006 for the recovery contract.
+
+An existing **govcloud** realm is not updated on restart (`IGNORE_EXISTING`). Apply the update procedure above, or re-import only a disposable development realm, before expecting this flow.
 
 ```powershell
 .\deploy\compose\keycloak\verify-mfa-denial.ps1

@@ -7,7 +7,8 @@ namespace GovCloud.Modules.Identity.Application;
 
 /// <summary>
 /// Independent login audit (no business transaction). Failed and successful local
-/// account decisions from JWT validation call this; Keycloak password failures do not.
+/// account decisions from JWT validation call this. The authenticated Keycloak event importer
+/// separately records actual password failures and lockouts before a token exists.
 /// </summary>
 public sealed class LoginAudit(IAuditEventWriter writer)
 {

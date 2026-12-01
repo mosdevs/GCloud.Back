@@ -9,6 +9,7 @@
     <ProjectReference Include="../GovCloud.SharedKernel/GovCloud.SharedKernel.csproj" />
     <ProjectReference Include="..\modules\Identity\GovCloud.Modules.Identity.Infrastructure\GovCloud.Modules.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\modules\Audit\GovCloud.Modules.Audit.Infrastructure\GovCloud.Modules.Audit.Infrastructure.csproj" />
+    <ProjectReference Include="..\modules\Coding\GovCloud.Modules.Coding.Infrastructure\GovCloud.Modules.Coding.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

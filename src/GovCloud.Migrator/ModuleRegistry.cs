@@ -1,4 +1,5 @@
 using GovCloud.Modules.Audit.Infrastructure.Persistence;
+using GovCloud.Modules.Coding.Infrastructure.Persistence;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using GovCloud.SharedKernel.Persistence;
 
@@ -10,5 +11,6 @@ public static class ModuleRegistry
     [
         new IdentityModuleMigrations(),
         new AuditModuleMigrations(),
+        new CodingModuleMigrations(),
     ];
 }

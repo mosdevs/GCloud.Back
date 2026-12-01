@@ -1,13 +1,13 @@
 using GovCloud.SharedKernel.Messaging;
 using GovCloud.SharedKernel.Time;
-using MassTransit;
+
 using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace GovCloud.Host;
 
 /// <summary>
-/// Background publisher: claim pending outbox rows and publish via MassTransit with traceId header.
+/// Background publisher: claim pending outbox rows and publish via RabbitMQ with traceId header.
 /// </summary>
 internal sealed class OutboxPublisher(
     IConfiguration configuration,
@@ -93,22 +93,13 @@ internal sealed class OutboxPublisher(
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        var bus = scope.ServiceProvider.GetRequiredService<IBus>();
+        var transport = scope.ServiceProvider.GetRequiredService<IOutboxTransport>();
 
         foreach (var message in pending)
         {
             try
             {
-                await bus.Publish(
-                    message,
-                    context =>
-                    {
-                        if (!string.IsNullOrWhiteSpace(message.TraceId))
-                        {
-                            context.Headers.Set(TraceIdHeader, message.TraceId);
-                        }
-                    },
-                    cancellationToken);
+                await transport.PublishAsync(message, cancellationToken);
 
                 await OutboxWriter.MarkPublishedAsync(transaction, schema, message.MessageId, clock.UtcNow, cancellationToken);
                 logger.LogInformation(

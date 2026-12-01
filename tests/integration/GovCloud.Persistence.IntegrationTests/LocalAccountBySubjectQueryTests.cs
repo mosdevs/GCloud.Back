@@ -1,4 +1,5 @@
 using GovCloud.Modules.Identity.Application;
+using GovCloud.Modules.Identity.Contracts;
 using GovCloud.Modules.Identity.Domain;
 using GovCloud.Modules.Identity.Infrastructure.Persistence;
 using GovCloud.SharedKernel.Time;
@@ -13,6 +14,38 @@ public sealed class LocalAccountBySubjectQueryTests(PersistencePostgresFixture f
     private static readonly Guid ActorId = Guid.Parse("019a0000-0000-7000-8000-0000000000ee");
     private static readonly Guid SubprojectA = Guid.Parse("019a0000-0000-7000-8000-0000000000e1");
     private static readonly Guid ProgramId = Guid.Parse("019a0000-0000-7000-8000-0000000000ff");
+
+    [Fact]
+    public async Task Runtime_lookup_composes_only_current_grants_and_missions_at_each_request()
+    {
+        var now = new SystemClock().UtcNow;
+        var clock = new FixedClock(now);
+        var ends = new Instant(now.UtcDateTimeOffset.AddMinutes(1));
+        var subject = Guid.NewGuid().ToString("D");
+        await using (var write = CreateContext())
+        {
+            var auditor = await write.RoleDefinitions.SingleAsync(role => role.BusinessCode == WellKnownRoleCodes.Auditor);
+            var manager = await write.RoleDefinitions.SingleAsync(role => role.BusinessCode == WellKnownRoleCodes.SubprojectManager);
+            var user = UserAccount.Register(clock, ActorId, "query-" + Guid.NewGuid().ToString("N"), subject, "دسترسی زمان‌دار").Value;
+            Assert.True(user.AssignRole(clock, ActorId, auditor, ScopeKind.Program, [ProgramId]).IsSuccess);
+            write.UserAccounts.Add(user);
+            write.AdditionalAccessGrants.Add(AdditionalAccessGrant.Create(clock, ActorId, user.Id, manager, ScopeKind.Subproject, [SubprojectA], now, ends, "بررسی دوره‌ای").Value);
+            write.AuditorMissions.Add(AuditorMission.Create(clock, ActorId, user.Id, now, ends, "مأموریت دوره‌ای").Value);
+            await write.SaveChangesAsync();
+        }
+
+        await using var read = CreateContext();
+        var inside = await new LocalAccountBySubjectQuery(read, NullLogger<LocalAccountBySubjectQuery>.Instance, clock).FindAsync(subject, CancellationToken.None);
+        Assert.True(inside.Account!.AuditorMissionActive);
+        Assert.True(inside.Account.MfaRequired);
+        Assert.Equal(2, inside.Account.Roles.Count);
+        Assert.True(AuthorizationSubject.FromAccount(inside.Account).AuditorMissionActive);
+
+        var after = await new LocalAccountBySubjectQuery(read, NullLogger<LocalAccountBySubjectQuery>.Instance, new FixedClock(ends)).FindAsync(subject, CancellationToken.None);
+        Assert.False(after.Account!.AuditorMissionActive);
+        Assert.False(after.Account.MfaRequired);
+        Assert.Equal(WellKnownRoleCodes.Auditor, Assert.Single(after.Account.Roles).RoleCode);
+    }
 
     [Fact]
     public async Task FindAsync_returns_active_roles_and_rejects_disabled_soft_deleted_and_foreign_subjects()

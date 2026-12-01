@@ -10,7 +10,8 @@ public sealed class RlsSessionContext
         Guid userId,
         IReadOnlyList<Guid> allowedSubprojects,
         string maxClassification,
-        bool isAuditor = false)
+        bool isAuditor = false,
+        IReadOnlyList<Guid>? allowedPrograms = null)
     {
         if (userId == Guid.Empty)
         {
@@ -20,6 +21,7 @@ public sealed class RlsSessionContext
         ArgumentNullException.ThrowIfNull(allowedSubprojects);
         UserId = userId;
         AllowedSubprojects = CopySubprojects(allowedSubprojects);
+        AllowedPrograms = CopySubprojects(allowedPrograms ?? []);
         MaxClassification = RlsClassificationCeiling.Normalize(maxClassification);
         IsAuditor = isAuditor;
     }
@@ -27,6 +29,9 @@ public sealed class RlsSessionContext
     public Guid UserId { get; }
 
     public IReadOnlyList<Guid> AllowedSubprojects { get; }
+
+    /// <summary>Explicit trusted program scopes; never inferred from an empty subproject list.</summary>
+    public IReadOnlyList<Guid> AllowedPrograms { get; }
 
     public string MaxClassification { get; }
 
@@ -40,6 +45,8 @@ public sealed class RlsSessionContext
     public string UserIdSetting => UserId.ToString("D");
 
     public string AllowedSubprojectsSetting => RlsAllowedSubprojects.Format(AllowedSubprojects);
+
+    public string AllowedProgramsSetting => RlsAllowedSubprojects.Format(AllowedPrograms);
 
     public string IsAuditorSetting => IsAuditor ? "true" : "false";
 

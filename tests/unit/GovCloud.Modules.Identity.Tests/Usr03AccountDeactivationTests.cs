@@ -87,7 +87,7 @@ public sealed class Usr03AccountDeactivationTests
     }
 
     [Fact]
-    public async Task Revoke_failure_keeps_local_disable_and_outbox()
+    public async Task Revoke_failure_keeps_local_disable_and_outbox_and_reports_pending()
     {
         var account = CreateAccount();
         var store = new FakeStore { Account = account };
@@ -99,7 +99,7 @@ public sealed class Usr03AccountDeactivationTests
             new DeactivateUserAccount(ActorId, account.Id, "دلیل محرمانه", null),
             CancellationToken.None);
 
-        Assert.True(result.IsSuccess);
+        Assert.Equal(IdentityErrors.SessionRevocationPendingCode, result.Error.Code);
         Assert.Equal(AccountStatus.Disabled, account.Status);
         Assert.Equal(AccountDeactivationEventTypes.Deactivated, store.Message!.Type);
         using (var document = JsonDocument.Parse(store.Message.Payload))
@@ -242,6 +242,8 @@ public sealed class Usr03AccountDeactivationTests
 
     private sealed class FakeStore : IUserAccountDeactivationStore
     {
+        public Task CompleteSessionRevocationAsync(Guid userAccountId, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public UserAccount? Account { get; set; }
 
         public Error? CommitError { get; set; }

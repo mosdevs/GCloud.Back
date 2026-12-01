@@ -67,6 +67,19 @@ public sealed class RlsSessionTests
     }
 
     [Fact]
+    public void Program_scopes_are_separate_explicit_copied_and_fail_closed_by_default()
+    {
+        var programs = new List<Guid> { SubprojectA };
+        var session = new RlsSessionContext(UserId, [], "normal", allowedPrograms: programs);
+        programs.Clear();
+        Assert.Empty(session.AllowedSubprojects);
+        Assert.Equal([SubprojectA], session.AllowedPrograms);
+        Assert.Equal("{019a0610-0000-7000-8000-0000000000a1}", session.AllowedProgramsSetting);
+        Assert.Empty(new RlsSessionContext(UserId, [], "normal").AllowedPrograms);
+        Assert.Throws<ArgumentException>(() => new RlsSessionContext(UserId, [], "normal", allowedPrograms: [Guid.Empty]));
+    }
+
+    [Fact]
     public void Classification_ceiling_rejects_control_characters_and_overlong_text()
     {
         Assert.Equal("محرمانه", RlsClassificationCeiling.Normalize(" محرمانه "));

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace GovCloud.SharedKernel.Time;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace GovCloud.SharedKernel.Time;
 /// </summary>
 public sealed class WorkingCalendar
 {
+    private static readonly PersianCalendar Calendar = new();
     private readonly HashSet<DayOfWeek> _weeklyRestDays;
     private readonly HashSet<PersianDate> _officialHolidays;
 
@@ -62,11 +65,16 @@ public sealed class WorkingCalendar
         }
 
         var count = 0;
-        for (var cursor = from; cursor <= to; cursor = AddPersianDays(cursor, 1))
+        for (var cursor = from; ; cursor = AddPersianDays(cursor, 1))
         {
             if (IsWorkingDay(cursor))
             {
                 count++;
+            }
+
+            if (cursor == to)
+            {
+                break;
             }
         }
 
@@ -99,17 +107,14 @@ public sealed class WorkingCalendar
         return cursor;
     }
 
-    private static DayOfWeek GetDayOfWeek(PersianDate date)
-    {
-        var utc = PersianCalendarConversion.StartOfPersianDayUtc(date);
-        var iran = TimeZoneInfo.ConvertTime(utc.UtcDateTimeOffset, PersianCalendarConversion.IranTimeZone);
-        return iran.DayOfWeek;
-    }
+    private static DayOfWeek GetDayOfWeek(PersianDate date) => ToCivilDate(date).DayOfWeek;
 
     private static PersianDate AddPersianDays(PersianDate date, int days)
     {
-        var startUtc = PersianCalendarConversion.StartOfPersianDayUtc(date);
-        var shifted = Instant.FromDateTimeOffset(startUtc.UtcDateTimeOffset.AddDays(days));
-        return PersianCalendarConversion.ToPersianDate(shifted);
+        var shifted = Calendar.AddDays(ToCivilDate(date), days);
+        return new PersianDate(Calendar.GetYear(shifted), Calendar.GetMonth(shifted), Calendar.GetDayOfMonth(shifted));
     }
+
+    private static DateTime ToCivilDate(PersianDate date) =>
+        Calendar.ToDateTime(date.Year, date.Month, date.Day, 0, 0, 0, 0);
 }

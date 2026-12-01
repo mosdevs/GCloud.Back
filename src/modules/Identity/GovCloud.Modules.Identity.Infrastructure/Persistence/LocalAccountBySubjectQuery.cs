@@ -1,6 +1,9 @@
 using System.Data.Common;
 using GovCloud.Modules.Identity.Application;
+using GovCloud.Modules.Identity.Application.Authorization;
+using GovCloud.Modules.Identity.Domain;
 using GovCloud.SharedKernel.Persistence.EntityFramework;
+using GovCloud.SharedKernel.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -8,7 +11,8 @@ namespace GovCloud.Modules.Identity.Infrastructure.Persistence;
 
 internal sealed class LocalAccountBySubjectQuery(
     IdentityDbContext dbContext,
-    ILogger<LocalAccountBySubjectQuery> logger) : ILocalAccountBySubjectQuery
+    ILogger<LocalAccountBySubjectQuery> logger,
+    IClock? clock = null) : ILocalAccountBySubjectQuery
 {
     public async Task<LocalAccountLookup> FindAsync(string keycloakSubjectId, CancellationToken cancellationToken)
     {
@@ -29,7 +33,25 @@ internal sealed class LocalAccountBySubjectQuery(
                     row => row.KeycloakSubjectId == subject,
                     cancellationToken);
 
-            return LocalAccountLookupClassifier.Classify(account);
+            var lookup = LocalAccountLookupClassifier.Classify(account);
+            if (lookup.Account is null || account is null)
+            {
+                return lookup;
+            }
+
+            var grants = await dbContext.AdditionalAccessGrants
+                .Where(grant => grant.UserAccountId == account.Id)
+                .ToListAsync(cancellationToken);
+            var missions = await dbContext.AuditorMissions
+                .Where(mission => mission.UserAccountId == account.Id)
+                .ToListAsync(cancellationToken);
+            var composedSubject = AuthorizationSubjectComposer.Compose(account, grants, missions, (clock ?? new SystemClock()).UtcNow);
+            return LocalAccountLookup.Active(lookup.Account with
+            {
+                Roles = composedSubject.Assignments,
+                AuditorMissionActive = composedSubject.AuditorMissionActive,
+                MfaRequired = MfaRequirement.AccountRequiresMfa(account.Kind, composedSubject.Assignments.Select(role => role.RoleCode)),
+            });
         }
         catch (OperationCanceledException)
         {

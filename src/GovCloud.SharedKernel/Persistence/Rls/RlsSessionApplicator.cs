@@ -36,6 +36,7 @@ public sealed class RlsSessionApplicator : IRlsSessionApplicator
         command.CommandText = """
             SELECT set_config(@user_id_guc, @user_id, true),
                    set_config(@allowed_guc, @allowed_subprojects, true),
+                   set_config(@programs_guc, @allowed_programs, true),
                    set_config(@classification_guc, @max_classification, true),
                    set_config(@auditor_guc, @is_auditor, true)
             """;
@@ -43,6 +44,8 @@ public sealed class RlsSessionApplicator : IRlsSessionApplicator
         Add(command, "user_id", session.UserIdSetting);
         Add(command, "allowed_guc", RlsGucs.AllowedSubprojects);
         Add(command, "allowed_subprojects", session.AllowedSubprojectsSetting);
+        Add(command, "programs_guc", RlsGucs.AllowedPrograms);
+        Add(command, "allowed_programs", session.AllowedProgramsSetting);
         Add(command, "classification_guc", RlsGucs.MaxClassification);
         Add(command, "max_classification", session.MaxClassification);
         Add(command, "auditor_guc", RlsGucs.IsAuditor);

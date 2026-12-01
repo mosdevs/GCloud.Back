@@ -4,8 +4,8 @@ namespace GovCloud.Modules.Identity.Contracts;
 /// Local principal for a decision. Assignments come from the Identity store.
 /// This type has no token role claims; <see cref="ICurrentUser.TokenRoleHints"/> must not be copied here.
 /// <see cref="IsActive"/> is false for a disabled or deleted account. <see cref="FromAccount"/> is only for an active account.
-/// <see cref="AuditorMissionActive"/> defaults to false. An auditor assignment grants nothing until composition
-/// sets it from an active mission. <see cref="FromAccount"/> does not merge expiring extra access.
+/// The runtime lookup resolves additional grants and the current mission from the local store.
+/// Domain-only mappings remain permanent-role-only and default the mission to false.
 /// </summary>
 public sealed record AuthorizationSubject(
     Guid UserAccountId,
@@ -15,7 +15,7 @@ public sealed record AuthorizationSubject(
     bool AuditorMissionActive = false)
 {
     /// <summary>
-    /// Permanent assignments only. The mission flag stays false and extra grants are not copied.
+    /// Uses the effective local assignments and mission resolved for this request.
     /// </summary>
     public static AuthorizationSubject FromAccount(AuthenticatedAccount account)
     {
@@ -26,6 +26,6 @@ public sealed record AuthorizationSubject(
             account.Kind,
             IsActive: true,
             account.Roles,
-            AuditorMissionActive: false);
+            AuditorMissionActive: account.AuditorMissionActive);
     }
 }

@@ -36,7 +36,8 @@ public static class SensitiveFinancialFieldRedactionExtensions
         {
             var captured = descriptor;
             builder.Services.AddSingleton<ILoggerProvider>(services =>
-                new RedactingLoggerProvider(ResolveProvider(services, captured)));
+                new RedactingLoggerProvider(ResolveProvider(services, captured),
+                    ownsInner: captured.ImplementationInstance is null));
         }
 
         return builder;

@@ -1,6 +1,5 @@
 using GovCloud.SharedKernel.Time;
-using MassTransit;
-using Microsoft.Extensions.Options;
+
 
 namespace GovCloud.Host;
 
@@ -17,21 +16,13 @@ internal static class GovCloudMessagingExtensions
 
         var rabbitMq = configuration.GetConnectionString(ReadinessConnectionStringNames.RabbitMq);
         var enabled = configuration.GetValue($"{OutboxOptions.SectionName}:Enabled", false);
-        if (!enabled || !TryGetAmqpUri(rabbitMq, out var endpoint))
+        if (!enabled || !TryGetAmqpUri(rabbitMq, out _))
         {
             return services;
         }
 
-        services.AddMassTransit(bus =>
-        {
-            bus.SetKebabCaseEndpointNameFormatter();
-            bus.AddConsumer<ContractEndedConsumer>();
-            bus.UsingRabbitMq((context, configurator) =>
-            {
-                configurator.Host(endpoint);
-                configurator.ConfigureEndpoints(context);
-            });
-        });
+        services.AddScoped<IOutboxTransport, RabbitMqOutboxTransport>();
+        services.AddHostedService<ContractEndedConsumer>();
 
         services.AddHostedService<OutboxPublisher>();
         return services;

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\GovCloud.Modules.Coding.Application\GovCloud.Modules.Coding.Application.csproj" />
+    <ProjectReference Include="..\GovCloud.Modules.Coding.Domain\GovCloud.Modules.Coding.Domain.csproj" />
+    <ProjectReference Include="..\GovCloud.Modules.Coding.Contracts\GovCloud.Modules.Coding.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\GovCloud.Modules.Identity.Contracts\GovCloud.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Audit\GovCloud.Modules.Audit.Contracts\GovCloud.Modules.Audit.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="GovCloud.Persistence.IntegrationTests" />
+    <InternalsVisibleTo Include="GovCloud.Modules.Coding.Tests" />
+  </ItemGroup>
+
+</Project>

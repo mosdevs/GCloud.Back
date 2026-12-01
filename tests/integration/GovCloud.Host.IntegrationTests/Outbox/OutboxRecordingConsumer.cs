@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using GovCloud.SharedKernel.Messaging;
-using MassTransit;
 
 namespace GovCloud.Host.IntegrationTests.Outbox;
 
@@ -9,15 +8,20 @@ public sealed class OutboxRecordingSink
     private readonly ConcurrentQueue<OutboxMessage> _messages = new();
     private readonly ConcurrentDictionary<Guid, int> _deliveries = new();
 
+    public ConcurrentDictionary<Guid, string> HeaderTraces { get; } = new();
+
     public IReadOnlyCollection<OutboxMessage> Messages => _messages.ToArray();
 
     public int DeliveryCount(Guid messageId) =>
         _deliveries.TryGetValue(messageId, out var count) ? count : 0;
 
+    public void RecordDelivery(Guid messageId) =>
+        _deliveries.AddOrUpdate(messageId, 1, static (_, count) => count + 1);
+
     public void Record(OutboxMessage message)
     {
         _messages.Enqueue(message);
-        _deliveries.AddOrUpdate(message.MessageId, 1, static (_, count) => count + 1);
+
     }
 
     public async Task<OutboxMessage> WaitForMessageAsync(Guid messageId, TimeSpan timeout)
@@ -35,19 +39,5 @@ public sealed class OutboxRecordingSink
         }
 
         throw new TimeoutException($"Timed out waiting for outbox message '{messageId}'.");
-    }
-}
-
-public sealed class OutboxRecordingConsumer(OutboxRecordingSink sink, DuplicateGuard guard) : IConsumer<OutboxMessage>
-{
-    public Task Consume(ConsumeContext<OutboxMessage> context)
-    {
-        if (!guard.TryAccept(context.Message.MessageId))
-        {
-            return Task.CompletedTask;
-        }
-
-        sink.Record(context.Message);
-        return Task.CompletedTask;
     }
 }

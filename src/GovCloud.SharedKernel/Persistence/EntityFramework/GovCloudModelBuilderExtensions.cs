@@ -42,6 +42,14 @@ public static class GovCloudModelBuilderExtensions
                 var lambda = System.Linq.Expressions.Expression.Lambda(body, parameter);
 
                 entityBuilder.HasQueryFilter(QueryFilterNames.SoftDelete, lambda);
+
+                if (typeof(PublishedFact).IsAssignableFrom(clrType))
+                {
+                    entityBuilder.Property<Instant?>(nameof(PublishedFact.RecordedTo)).IsConcurrencyToken();
+                    entityBuilder.HasIndex(nameof(PublishedFact.SupersedesId))
+                        .IsUnique()
+                        .HasFilter("recorded_at IS NOT NULL");
+                }
             }
 
             foreach (var property in entityType.GetProperties())

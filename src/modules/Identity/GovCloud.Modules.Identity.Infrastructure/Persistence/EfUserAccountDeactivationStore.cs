@@ -83,6 +83,8 @@ internal sealed class EfUserAccountDeactivationStore(
             }
 
             await db.SaveChangesAsync(cancellationToken);
+            await NpgsqlKeycloakRevocationQueue.EnqueueAsync(
+                transaction.GetDbTransaction(), account.Id, account.KeycloakSubjectId, cancellationToken);
             await OutboxWriter.InsertAsync(
                 transaction.GetDbTransaction(),
                 OutboxSchema,
@@ -153,6 +155,11 @@ internal sealed class EfUserAccountDeactivationStore(
             "User account deactivation was rejected. UserAccountId={UserAccountId} ErrorCode={ErrorCode}",
             userAccountId,
             errorCode);
+
+    public async Task CompleteSessionRevocationAsync(Guid userAccountId, CancellationToken cancellationToken) =>
+        _ = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE identity.keycloak_revocation SET completed_at = clock_timestamp() WHERE user_account_id = {userAccountId} AND completed_at IS NULL",
+            cancellationToken);
 
     private readonly record struct LockedAccountRow(bool Found, string? Status, bool Deleted);
 }

@@ -63,16 +63,16 @@ public sealed class KeycloakAdminClientTests
     }
 
     [Fact]
-    public async Task NoOp_revoker_completes_and_logs_skip()
+    public async Task Disabled_revoker_reports_unavailable_and_never_fakes_completion()
     {
-        var logger = new CaptureLogger<NoOpKeycloakSessionRevoker>();
-        var revoker = new NoOpKeycloakSessionRevoker(logger);
+        var logger = new CaptureLogger<UnavailableKeycloakSessionRevoker>();
+        var revoker = new UnavailableKeycloakSessionRevoker(logger);
 
-        await revoker.RevokeAllSessionsAsync(SubjectId.ToString("D"), CancellationToken.None);
+        await Assert.ThrowsAsync<KeycloakSessionRevokeException>(() => revoker.RevokeAllSessionsAsync(SubjectId.ToString("D"), CancellationToken.None));
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Debug, entry.Level);
-        Assert.Contains("skipped", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("pending", entry.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, entry.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(SubjectId.ToString("D"), entry.Message, StringComparison.Ordinal);
     }

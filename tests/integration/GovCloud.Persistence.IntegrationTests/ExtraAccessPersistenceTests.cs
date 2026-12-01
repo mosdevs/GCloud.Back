@@ -22,8 +22,9 @@ public sealed class ExtraAccessPersistenceTests(PersistencePostgresFixture fixtu
     {
         await using (var empty = CreateContext())
         {
-            Assert.Equal(0, await empty.AdditionalAccessGrants.CountAsync());
-            Assert.Equal(0, await empty.AuditorMissions.CountAsync());
+            // The collection shares a database; unrelated scenarios may already have grants.
+            // This scenario must start without its own account and verify its own rows below.
+            Assert.False(await empty.UserAccounts.AnyAsync(account => account.BusinessCode == "p063-auditor"));
         }
 
         var createdAt = Instant.FromUtc(At.UtcDateTime);
@@ -63,6 +64,8 @@ public sealed class ExtraAccessPersistenceTests(PersistencePostgresFixture fixtu
             .SingleAsync(account => account.Id == userId);
         var grants = await read.AdditionalAccessGrants.Where(grant => grant.UserAccountId == userId).ToListAsync();
         var missions = await read.AuditorMissions.Where(mission => mission.UserAccountId == userId).ToListAsync();
+        Assert.Single(grants);
+        Assert.Single(missions);
         var duringTime = Instant.FromUtc(At.AddDays(1).UtcDateTime);
         var subject = AuthorizationSubjectComposer.Compose(loaded, grants, missions, duringTime);
         var costA = new AuthorizationResource(

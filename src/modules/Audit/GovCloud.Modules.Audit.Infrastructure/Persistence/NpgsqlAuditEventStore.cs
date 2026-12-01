@@ -16,7 +16,8 @@ namespace GovCloud.Modules.Audit.Infrastructure.Persistence;
 /// <c>audit.events</c>. The same transaction inserts <c>audit.siem_export_queue</c>. SIEM export runs later
 /// and cannot roll this insert back after commit.
 /// The independent overload opens its own connection and commits on success.
-/// The enlisted overload joins the caller's open <see cref="NpgsqlTransaction"/> and never commits it.
+/// The enlisted overload joins the caller's open read-committed <see cref="NpgsqlTransaction"/>
+/// and never commits it. Other isolation levels are rejected before audit database operations.
 /// Parallel appends take <see cref="AuditAdvisoryLocks.ChainClassId"/> for the transaction,
 /// then read the chain tip. A new UTC day links to that tip. An earlier UTC day is rejected.
 /// Sequence gaps are possible when a transaction rolls back after <c>nextval</c>.
@@ -38,7 +39,7 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
         ArgumentNullException.ThrowIfNull(body);
         await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var result = await AppendCoreAsync(connection, transaction, body, cancellationToken);
         if (result.IsSuccess)
         {
@@ -55,6 +56,11 @@ public sealed class NpgsqlAuditEventStore : IAuditEventStore
     {
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(transaction);
+        if (transaction.IsolationLevel != IsolationLevel.ReadCommitted)
+        {
+            throw new InvalidOperationException("Audit enlistment requires ReadCommitted isolation.");
+        }
+
         if (transaction is not NpgsqlTransaction npgsqlTransaction
             || transaction.Connection is not NpgsqlConnection connection
             || connection.State != ConnectionState.Open)

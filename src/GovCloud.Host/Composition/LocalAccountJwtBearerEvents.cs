@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using GovCloud.Modules.Identity.Application;
 using GovCloud.Modules.Identity.Contracts;
+using GovCloud.Modules.Identity.Domain;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -92,6 +93,14 @@ internal sealed class LocalAccountJwtBearerEvents : JwtBearerEvents
         }
 
         var account = lookup.Account;
+        if (MfaTokenEvidence.IsRequired(account) && !MfaTokenEvidence.HasPasswordAndOtp(context.Principal))
+        {
+            await TryRecordLoginFailureAsync(context, account.UserAccountId);
+            await TryRequireMfaAsync(context, account);
+            context.Fail("mfa-required");
+            return;
+        }
+
         var hints = ReadTokenRoleHints(context.Principal);
         context.HttpContext.Items[CurrentUserItems.Account] = account;
         context.HttpContext.Items[CurrentUserItems.Hints] = hints;
@@ -112,6 +121,36 @@ internal sealed class LocalAccountJwtBearerEvents : JwtBearerEvents
 
         context.Principal = new ClaimsPrincipal(identity);
         await TryRecordLoginSuccessAsync(context, account);
+    }
+
+    private static async Task TryRequireMfaAsync(TokenValidatedContext context, AuthenticatedAccount account)
+    {
+        // Existing internal accounts may predate the remote marker. Deny their current token first;
+        // enrollment and logout arrange a fresh OTP login, never admission of the old session.
+        var sync = context.HttpContext.RequestServices.GetService<IMfaEnrollmentSync>();
+        if (sync is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await sync.ApplyAsync(AccountKind.Human, account.KeycloakSubjectId, true, context.HttpContext.RequestAborted);
+            if (result.IsFailure)
+            {
+                var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<LocalAccountJwtBearerEvents>>();
+                logger.LogWarning("Required MFA enrollment is unavailable. Outcome={Outcome}", result.Error.Code);
+            }
+        }
+        catch (OperationCanceledException) when (context.HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<LocalAccountJwtBearerEvents>>();
+            logger.LogWarning("Required MFA enrollment failed. Outcome={Outcome}", "mfa-enrollment-failed");
+        }
     }
 
     private async Task TryRecordLoginFailureAsync(TokenValidatedContext context, Guid? userAccountId)

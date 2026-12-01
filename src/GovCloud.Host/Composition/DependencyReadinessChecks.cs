@@ -14,6 +14,8 @@ namespace GovCloud.Host;
 /// </summary>
 internal sealed class PostgresReadinessCheck : IHealthCheck
 {
+    internal const string UnavailableDescription = "اتصال به پایگاه داده PostgreSQL برقرار نشد.";
+
     private readonly IConfiguration _configuration;
     private readonly ILogger<PostgresReadinessCheck> _logger;
 
@@ -63,7 +65,7 @@ internal sealed class PostgresReadinessCheck : IHealthCheck
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "PostgreSQL readiness check failed.");
-            return HealthCheckResult.Unhealthy("اتصال به پایگاه داده PostgreSQL برقرار نشد.");
+            return HealthCheckResult.Unhealthy(UnavailableDescription);
         }
     }
 }
@@ -76,6 +78,8 @@ internal sealed class PostgresReadinessCheck : IHealthCheck
 /// </summary>
 internal sealed class RabbitMqReadinessCheck : IHealthCheck
 {
+    internal const string UnavailableDescription = "اتصال به صف RabbitMQ برقرار نشد.";
+
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(3);
 
     private readonly IConfiguration _configuration;
@@ -121,7 +125,7 @@ internal sealed class RabbitMqReadinessCheck : IHealthCheck
             if (!connection.IsOpen)
             {
                 _logger.LogWarning("RabbitMQ readiness check connection was not open.");
-                return HealthCheckResult.Unhealthy("اتصال به صف RabbitMQ برقرار نشد.");
+                return HealthCheckResult.Unhealthy(UnavailableDescription);
             }
 
             return HealthCheckResult.Healthy("صف RabbitMQ آماده است.");
@@ -133,7 +137,7 @@ internal sealed class RabbitMqReadinessCheck : IHealthCheck
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "RabbitMQ readiness check failed.");
-            return HealthCheckResult.Unhealthy("اتصال به صف RabbitMQ برقرار نشد.");
+            return HealthCheckResult.Unhealthy(UnavailableDescription);
         }
     }
 }

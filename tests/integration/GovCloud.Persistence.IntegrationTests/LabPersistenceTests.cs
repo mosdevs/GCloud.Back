@@ -44,12 +44,14 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
         await context.SaveChangesAsync();
 
         var bodyYesterday = await context.Notes
+            .Where(n => n.CreatedBy == ActorId)
             .AsOf(yesterday)
             .Select(n => n.Body)
             .SingleAsync();
         Assert.Equal("بدنه قدیم", bodyYesterday);
 
         var bodyToday = await context.Notes
+            .Where(n => n.CreatedBy == ActorId)
             .AsOf(today)
             .Select(n => n.Body)
             .SingleAsync();
@@ -61,8 +63,8 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
         context.Notes.Update(tracked);
         await context.SaveChangesAsync();
 
-        Assert.Empty(await context.Notes.AsOf(today).ToListAsync());
-        var withDeleted = await context.Notes.IncludeDeleted().AsOf(today).ToListAsync();
+        Assert.Empty(await context.Notes.Where(n => n.CreatedBy == ActorId).AsOf(today).ToListAsync());
+        var withDeleted = await context.Notes.IncludeDeleted().Where(n => n.Id == correction.Id).ToListAsync();
         Assert.Single(withDeleted);
 
         await using var verifyContext = CreateContext();
@@ -89,19 +91,31 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
     {
         var process = new System.Diagnostics.ProcessStartInfo
         {
-            FileName = GetMigratorPath(),
+            FileName = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        process.ArgumentList.Add(GetMigratorPath());
         process.Environment["ConnectionStrings__Migrator"] = fixture.MigratorConnectionString;
         process.Environment["ConnectionStrings__Primary"] = fixture.AppConnectionString;
 
         using var child = System.Diagnostics.Process.Start(process)
             ?? throw new InvalidOperationException("Failed to start migrator.");
-        await child.WaitForExitAsync();
-        var stdout = await child.StandardOutput.ReadToEndAsync();
-        var stderr = await child.StandardError.ReadToEndAsync();
+        var stdoutTask = child.StandardOutput.ReadToEndAsync();
+        var stderrTask = child.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try
+        {
+            await child.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            child.Kill(entireProcessTree: true);
+            throw;
+        }
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
         Assert.True(
             child.ExitCode == 0,
             $"Migrator exit {child.ExitCode}. stdout: {stdout} stderr: {stderr}");
@@ -164,25 +178,14 @@ public sealed class LabPersistenceTests(PersistencePostgresFixture fixture)
 
     private static string GetMigratorPath()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            var candidate = Path.Combine(
-                dir.FullName,
-                "src",
-                "GovCloud.Migrator",
-                "bin",
-                "Debug",
-                "net10.0",
-                "GovCloud.Migrator.exe");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException("GovCloud.Migrator executable was not found. Build the solution first.");
+        var configuration = System.Reflection.CustomAttributeExtensions
+            .GetCustomAttribute<System.Reflection.AssemblyConfigurationAttribute>(typeof(LabPersistenceTests).Assembly)
+            ?.Configuration ?? throw new InvalidOperationException("Test build configuration is missing.");
+        var framework = new DirectoryInfo(AppContext.BaseDirectory).Name;
+        var assembly = Path.Combine(
+            LocateRepoRoot(), "src", "GovCloud.Migrator", "bin", configuration, framework, "GovCloud.Migrator.dll");
+        return File.Exists(assembly)
+            ? assembly
+            : throw new InvalidOperationException("GovCloud.Migrator assembly was not found. Build the solution first.");
     }
 }

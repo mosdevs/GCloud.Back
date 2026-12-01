@@ -8,4 +8,6 @@ public sealed record AuthenticatedAccount(
     string KeycloakSubjectId,
     string DisplayName,
     AccountKindDto Kind,
-    IReadOnlyList<RoleAssignmentView> Roles);
+    IReadOnlyList<RoleAssignmentView> Roles,
+    bool MfaRequired = false,
+    bool AuditorMissionActive = false);

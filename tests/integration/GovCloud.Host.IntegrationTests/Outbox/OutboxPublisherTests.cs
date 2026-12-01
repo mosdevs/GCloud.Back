@@ -70,6 +70,7 @@ public sealed class OutboxPublisherTests(OutboxFixture fixture)
         var consumed = await fixture.Sink.WaitForMessageAsync(body.MessageId, TimeSpan.FromSeconds(45));
         Assert.Equal(body.MessageId, consumed.MessageId);
         Assert.Equal(body.TraceId, consumed.TraceId);
+        Assert.Equal(body.TraceId, fixture.Sink.HeaderTraces[body.MessageId]);
         Assert.Equal("probe.saved", consumed.Type);
 
         await using var connection = new NpgsqlConnection(fixture.PostgresConnectionString);
@@ -113,7 +114,37 @@ public sealed class OutboxPublisherTests(OutboxFixture fixture)
         reset.Parameters.Add(id);
         await reset.ExecuteNonQueryAsync();
 
-        await Task.Delay(TimeSpan.FromSeconds(5));
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (fixture.Sink.DeliveryCount(body.MessageId) < 2 && DateTime.UtcNow < deadline)
+            await Task.Delay(100);
+        Assert.True(fixture.Sink.DeliveryCount(body.MessageId) >= 2);
+
         Assert.Equal(1, fixture.Sink.Messages.Count(message => message.MessageId == body.MessageId));
+    }
+
+    [Fact]
+    public async Task Unroutable_message_is_not_marked_published()
+    {
+        var message = OutboxMessage.Create("unknown." + Guid.NewGuid().ToString("N"), "{}", "unroutable", new FixedClock(Instant.FromUtc(DateTime.UtcNow)));
+        await using var connection = new NpgsqlConnection(fixture.PostgresConnectionString);
+        await connection.OpenAsync();
+        await using (var transaction = await connection.BeginTransactionAsync())
+        {
+            await OutboxWriter.InsertAsync(transaction, OutboxFixture.ProbeSchema, message);
+            await transaction.CommitAsync();
+        }
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var attempts = 0;
+        while (attempts == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100);
+            await using var command = new NpgsqlCommand($"SELECT attempt_count FROM {OutboxFixture.ProbeSchema}.outbox_message WHERE message_id = @id", connection);
+            command.Parameters.AddWithValue("id", message.MessageId);
+            attempts = (int)(await command.ExecuteScalarAsync())!;
+        }
+        Assert.True(attempts > 0);
+        await using var verify = new NpgsqlCommand($"SELECT published_at IS NULL FROM {OutboxFixture.ProbeSchema}.outbox_message WHERE message_id = @id", connection);
+        verify.Parameters.AddWithValue("id", message.MessageId);
+        Assert.True((bool)(await verify.ExecuteScalarAsync())!);
     }
 }

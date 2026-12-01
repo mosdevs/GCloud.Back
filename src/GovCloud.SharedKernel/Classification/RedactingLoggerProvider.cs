@@ -8,12 +8,18 @@ namespace GovCloud.SharedKernel.Classification;
 public sealed class RedactingLoggerProvider : ILoggerProvider, ISupportExternalScope
 {
     private readonly ILoggerProvider _inner;
+    private readonly bool _ownsInner;
     private bool _disposed;
 
-    public RedactingLoggerProvider(ILoggerProvider inner)
+    public RedactingLoggerProvider(ILoggerProvider inner) : this(inner, ownsInner: true)
+    {
+    }
+
+    internal RedactingLoggerProvider(ILoggerProvider inner, bool ownsInner)
     {
         ArgumentNullException.ThrowIfNull(inner);
         _inner = inner;
+        _ownsInner = ownsInner;
     }
 
     public ILogger CreateLogger(string categoryName) =>
@@ -35,6 +41,9 @@ public sealed class RedactingLoggerProvider : ILoggerProvider, ISupportExternalS
         }
 
         _disposed = true;
-        _inner.Dispose();
+        if (_ownsInner)
+        {
+            _inner.Dispose();
+        }
     }
 }

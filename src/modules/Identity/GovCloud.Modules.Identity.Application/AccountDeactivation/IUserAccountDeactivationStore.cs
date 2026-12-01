@@ -9,6 +9,8 @@ public interface IUserAccountDeactivationStore
 {
     Task<UserAccount?> FindTrackedAsync(Guid userAccountId, CancellationToken cancellationToken);
 
+    Task CompleteSessionRevocationAsync(Guid userAccountId, CancellationToken cancellationToken);
+
     Task<Result> CommitDisableAsync(
         UserAccount account,
         OutboxMessage message,

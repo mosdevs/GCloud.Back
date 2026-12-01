@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using GovCloud.SharedKernel.Persistence.Rls;
 using Microsoft.EntityFrameworkCore.Migrations;
 

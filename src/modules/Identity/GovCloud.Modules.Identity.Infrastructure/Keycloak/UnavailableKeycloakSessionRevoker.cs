@@ -5,16 +5,16 @@ namespace GovCloud.Modules.Identity.Infrastructure;
 
 /// <summary>
 /// Used when <c>Identity:KeycloakAdmin</c> is disabled or <c>BaseUrl</c> is empty.
-/// Remote revoke is skipped. Local account disable still makes the Host reject the next JWT.
+/// Remote revocation is unavailable; durable recovery remains pending. Local disable still rejects the next JWT.
 /// </summary>
-internal sealed class NoOpKeycloakSessionRevoker(ILogger<NoOpKeycloakSessionRevoker> logger) : IKeycloakSessionRevoker
+internal sealed class UnavailableKeycloakSessionRevoker(ILogger<UnavailableKeycloakSessionRevoker> logger) : IKeycloakSessionRevoker
 {
     public Task RevokeAllSessionsAsync(string keycloakSubjectId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keycloakSubjectId);
         cancellationToken.ThrowIfCancellationRequested();
         logger.LogDebug(
-            "Keycloak session revoke skipped because Identity:KeycloakAdmin is disabled or BaseUrl is empty.");
-        return Task.CompletedTask;
+            "Keycloak session revocation remains pending because remote administration is disabled.");
+        throw new KeycloakSessionRevokeException("Keycloak session revocation is unavailable while remote administration is disabled.");
     }
 }

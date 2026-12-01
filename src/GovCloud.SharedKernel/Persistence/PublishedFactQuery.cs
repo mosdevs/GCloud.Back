@@ -10,6 +10,7 @@ public static class PublishedFactQuery
         fact => fact.RecordedAt != null
             && fact.RecordedAt <= asOf
             && (fact.RecordedTo == null || asOf < fact.RecordedTo)
+            && (fact.DeletedAt == null || asOf < fact.DeletedAt)
             && fact.ValidFrom <= asOf
             && (fact.ValidTo == null || asOf < fact.ValidTo);
 }

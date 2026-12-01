@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -10,8 +10,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="MassTransit" />
-    <PackageReference Include="MassTransit.RabbitMQ" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Npgsql" />
@@ -22,6 +20,7 @@
     <ProjectReference Include="..\GovCloud.SharedKernel\GovCloud.SharedKernel.csproj" />
     <ProjectReference Include="..\modules\Identity\GovCloud.Modules.Identity.Infrastructure\GovCloud.Modules.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\modules\Audit\GovCloud.Modules.Audit.Infrastructure\GovCloud.Modules.Audit.Infrastructure.csproj" />
+    <ProjectReference Include="..\modules\Coding\GovCloud.Modules.Coding.Infrastructure\GovCloud.Modules.Coding.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -3,7 +3,7 @@ using GovCloud.SharedKernel.Time;
 namespace GovCloud.SharedKernel.Messaging;
 
 /// <summary>
-/// Durable outbox row and MassTransit contract. Consumers must tolerate duplicate deliveries.
+/// Durable outbox row and versioned RabbitMQ envelope. Consumers must tolerate duplicate deliveries.
 /// </summary>
 public sealed record OutboxMessage
 {

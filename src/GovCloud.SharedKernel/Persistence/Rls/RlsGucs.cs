@@ -15,6 +15,9 @@ public static class RlsGucs
     /// </summary>
     public const string AllowedSubprojects = "govcloud.allowed_subprojects";
 
+    /// <summary>Explicit program ids for module policies that support program-scoped access.</summary>
+    public const string AllowedPrograms = "govcloud.allowed_programs";
+
     /// <summary>
     /// Caller ceiling compared with the row classification (ACC-04).
     /// Stable codes are <c>normal</c>, <c>internal</c>, and <c>confidential</c>.

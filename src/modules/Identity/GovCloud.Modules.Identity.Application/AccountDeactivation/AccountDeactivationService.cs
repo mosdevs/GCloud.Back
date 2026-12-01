@@ -66,18 +66,19 @@ public sealed class AccountDeactivationService(
         try
         {
             await sessionRevoker.RevokeAllSessionsAsync(account.KeycloakSubjectId, cancellationToken);
+            await store.CompleteSessionRevocationAsync(account.Id, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception exception)
+        catch (Exception)
         {
             logger.LogWarning(
-                exception,
                 "Keycloak session revoke failed after local deactivation. UserAccountId={UserAccountId} Outcome={Outcome}",
                 account.Id,
                 "pending");
+            return Result.Failure(IdentityErrors.SessionRevocationPending());
         }
 
         return Result.Success();

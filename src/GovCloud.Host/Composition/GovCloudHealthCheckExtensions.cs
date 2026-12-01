@@ -65,7 +65,7 @@ internal static class GovCloudHealthCheckExtensions
             ResponseWriter = WriteResponseAsync,
         };
 
-    private static Task WriteResponseAsync(HttpContext httpContext, HealthReport report)
+    internal static Task WriteResponseAsync(HttpContext httpContext, HealthReport report)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(report);
@@ -78,7 +78,12 @@ internal static class GovCloudHealthCheckExtensions
             checks[index++] = new HealthCheckEntryDocument(
                 name,
                 entry.Status.ToString(),
-                entry.Description,
+                entry.Exception is null ? entry.Description : name switch
+                {
+                    HealthCheckNames.Postgres => PostgresReadinessCheck.UnavailableDescription,
+                    HealthCheckNames.RabbitMq => RabbitMqReadinessCheck.UnavailableDescription,
+                    _ => "بررسی آمادگی سرویس موفق نبود.",
+                },
                 entry.Tags.ToArray());
         }
 

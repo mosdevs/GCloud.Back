@@ -1,3 +1,4 @@
+using System.Data;
 using GovCloud.Modules.Audit.Application;
 using GovCloud.Modules.Audit.Contracts;
 using GovCloud.Modules.Audit.Infrastructure.Persistence;
@@ -12,6 +13,27 @@ public sealed class AuditMandatoryEventTests(PersistencePostgresFixture fixture)
 {
     private static readonly Guid ActorId = Guid.Parse("019a0710-0000-7000-8000-000000000001");
     private static readonly Guid EntityId = Guid.Parse("019a0710-0000-7000-8000-000000000002");
+
+    [Theory]
+    [InlineData(IsolationLevel.RepeatableRead)]
+    [InlineData(IsolationLevel.Serializable)]
+    public async Task Unsupported_caller_isolation_leaves_the_transaction_and_audit_store_untouched(IsolationLevel isolation)
+    {
+        await TruncateAsync();
+        await using var connection = new NpgsqlConnection(fixture.AppConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync(isolation);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Recorder().ApproveAsync(Draft("unsupported-isolation"), transaction));
+
+        Assert.Contains("ReadCommitted", error.Message, StringComparison.Ordinal);
+        await using var usable = new NpgsqlCommand("SELECT 1", connection, transaction);
+        Assert.Equal(1, (int)(await usable.ExecuteScalarAsync() ?? -1));
+        await transaction.CommitAsync();
+        Assert.Empty(await LoadActionsAsync());
+        Assert.Equal(0L, await CountQueueAsync());
+    }
 
     [Fact]
     public async Task Approve_and_return_leave_rows_after_commit()

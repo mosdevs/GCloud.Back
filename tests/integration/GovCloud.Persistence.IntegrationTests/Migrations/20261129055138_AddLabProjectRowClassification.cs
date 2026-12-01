@@ -1,4 +1,4 @@
-﻿using GovCloud.SharedKernel.Persistence.Rls;
+using GovCloud.SharedKernel.Persistence.Rls;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable

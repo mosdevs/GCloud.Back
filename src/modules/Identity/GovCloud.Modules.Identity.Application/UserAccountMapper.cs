@@ -36,7 +36,8 @@ public static class UserAccountMapper
             account.KeycloakSubjectId,
             account.DisplayName,
             (AccountKindDto)(int)account.Kind,
-            roles);
+            roles,
+            MfaRequired: account.RequiresMfa());
     }
 
     public static RoleAssignmentView ToAssignmentView(RoleAssignment assignment)

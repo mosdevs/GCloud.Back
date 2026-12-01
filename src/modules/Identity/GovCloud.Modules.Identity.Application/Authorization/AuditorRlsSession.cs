@@ -9,8 +9,8 @@ namespace GovCloud.Modules.Identity.Application.Authorization;
 /// <see cref="AuthorizationSubject.AuditorMissionActive"/>. Role presence alone is false.
 /// </summary>
 /// <remarks>
-/// Host does not apply the RLS session on the request path yet. When that pipeline is added, compose the
-/// subject with <see cref="AuthorizationSubjectComposer"/> and pass this flag into the session context.
+/// The runtime Identity lookup composes the subject with <see cref="AuthorizationSubjectComposer"/>
+/// and Host copies this effective flag into each Coding request's RLS session.
 /// Do not copy the auditor role code onto the setting by itself.
 /// </remarks>
 public static class AuditorRlsSession

@@ -5,7 +5,7 @@ internal sealed class OutboxOptions
     public const string SectionName = "Outbox";
 
     /// <summary>
-    /// When false (default), MassTransit and the publisher stay off so readiness probes with a
+    /// When false (default), RabbitMQ consumers and the publisher stay off so readiness probes with a
     /// placeholder amqp URI do not start a broker connection.
     /// </summary>
     public bool Enabled { get; set; }

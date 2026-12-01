@@ -68,6 +68,7 @@ namespace GovCloud.Persistence.IntegrationTests.Migrations
                         .HasComment("زمان ثبت در سامانه");
 
                     b.Property<DateTime?>("RecordedTo")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recorded_to")
                         .HasComment("پایان بازه ثبت");
@@ -88,6 +89,10 @@ namespace GovCloud.Persistence.IntegrationTests.Migrations
                         .HasComment("پایان اعتبار کسب‌وکار");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SupersedesId")
+                        .IsUnique()
+                        .HasFilter("recorded_at IS NOT NULL");
 
                     b.ToTable("lab_note", "lab", t =>
                         {

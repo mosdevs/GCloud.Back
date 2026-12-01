@@ -16,6 +16,26 @@ public sealed class JwtAuthenticationTests(AuthenticationApiFactory factory)
     private const string ValidationRoute = "/api/v1/samples/validation";
     private const string ProbeRoute = "/api/v1/samples/current-user";
 
+    public static IEnumerable<object[]> ProtectedRoles() =>
+        GovCloud.Modules.Identity.Domain.MfaRequirement.ApproverRoleCodes
+            .Concat(GovCloud.Modules.Identity.Domain.MfaRequirement.ExternalRoleCodes)
+            .SelectMany(role => new[] { new object[] { role, false }, new object[] { role, true } });
+
+    [Theory]
+    [MemberData(nameof(ProtectedRoles))]
+    public async Task Every_protected_local_role_rejects_password_only_tokens_and_accepts_verified_otp(string role, bool otp)
+    {
+        var subject = $"mfa-{Guid.NewGuid():N}";
+        SeedActive(subject, "عامل دوم", role);
+        var claims = otp
+            ? new[] { new Claim("amr", "pwd"), new Claim("amr", "otp") }
+            : new[] { new Claim("amr", "pwd"), new Claim("acr", "2"), new Claim("govcloud.mfa", "required") };
+        using var client = factory.CreateClient();
+        using var request = CreateAuthorizedRequest(HttpMethod.Get, ProbeRoute, factory.Keys.Mint(subject, extraClaims: claims));
+        using var response = await client.SendAsync(request);
+        Assert.Equal(otp ? HttpStatusCode.OK : HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task Missing_authorization_returns_persian_401()
     {

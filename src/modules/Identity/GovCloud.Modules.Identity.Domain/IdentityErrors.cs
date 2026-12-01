@@ -121,6 +121,10 @@ public static class IdentityErrors
     public const string DirectorySyncDisabledCode = "identity.directory_sync_disabled";
     public const string DirectorySyncUnavailableCode = "identity.directory_sync_unavailable";
     public const string ContractEndedIncompleteCode = "identity.contract_ended_incomplete";
+    public const string SessionRevocationPendingCode = "identity.session_revocation_pending";
+
+    public static Error SessionRevocationPending() =>
+        new(SessionRevocationPendingCode, "حساب غیرفعال شد؛ ابطال نشست در صف تلاش مجدد است.");
 
     public static Error MachineRoleRequired() =>
         new(MachineRoleRequiredCode, "حساب سامانه‌ای فقط نقش حساب سامانه‌ای می‌گیرد.");

@@ -65,7 +65,7 @@ public sealed class WbsServiceTests
                 "فاز اول",
                 50m,
                 1,
-                DataClassification.NormalCode));
+                DataClassification.NormalCode, Guid.NewGuid()));
         Assert.True(phaseNode.IsSuccess, phaseNode.IsFailure ? phaseNode.Error.ToString() : string.Empty);
 
         // Activity attaches under the custom level because AcceptsActivities = true.
@@ -80,7 +80,7 @@ public sealed class WbsServiceTests
                 "فعالیت فاز اول",
                 25m,
                 1,
-                DataClassification.InternalCode));
+                DataClassification.InternalCode, Guid.NewGuid()));
         Assert.True(activityNode.IsSuccess, activityNode.IsFailure ? activityNode.Error.ToString() : string.Empty);
         Assert.Equal(3, store.AuditEvents.Count);
     }
@@ -112,7 +112,7 @@ public sealed class WbsServiceTests
                 "بسته ۱",
                 100m,
                 1,
-                DataClassification.NormalCode));
+                DataClassification.NormalCode, Guid.NewGuid()));
         Assert.True(wp1.IsSuccess);
 
         // Sibling limit = 1 under subprojectNode.
@@ -127,7 +127,7 @@ public sealed class WbsServiceTests
                 "بسته ۲",
                 100m,
                 2,
-                DataClassification.NormalCode));
+                DataClassification.NormalCode, Guid.NewGuid()));
         Assert.True(wp2.IsFailure);
         Assert.Equal(CodingErrors.TreeChildrenLimitExceededCode, wp2.Error.Code);
 
@@ -143,7 +143,7 @@ public sealed class WbsServiceTests
                 "فعالیت عمیق",
                 10m,
                 1,
-                DataClassification.NormalCode));
+                DataClassification.NormalCode, Guid.NewGuid()));
         Assert.True(deepActivity.IsFailure);
         Assert.Equal(CodingErrors.TreeDepthExceededCode, deepActivity.Error.Code);
 
@@ -272,7 +272,7 @@ public sealed class WbsServiceTests
                 "برنامه",
                 100m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, Guid.NewGuid()).Value;
             if (_nodes.All(n => n.Id != program.Id))
             {
                 _nodes.Add(program);
@@ -290,7 +290,7 @@ public sealed class WbsServiceTests
                 title,
                 100m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, Guid.NewGuid()).Value;
             _nodes.Add(sub);
             return sub;
         }
@@ -315,7 +315,7 @@ public sealed class WbsServiceTests
                 title,
                 50m,
                 1,
-                classification).Value;
+                classification, Guid.NewGuid()).Value;
             _nodes.Add(node);
             return node;
         }

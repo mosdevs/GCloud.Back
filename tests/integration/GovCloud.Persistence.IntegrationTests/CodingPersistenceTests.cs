@@ -65,7 +65,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "برنامه آزمایشی",
                 100m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, CodingTestUnits.UnitId).Value;
 
             var subNode = WbsNode.Create(
                 clock,
@@ -79,7 +79,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "زیرپروژه آزمایشی",
                 100m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, CodingTestUnits.UnitId).Value;
 
             bootstrapDb.WbsNodes.AddRange(programNode, subNode);
             await bootstrapDb.SaveChangesAsync();
@@ -149,7 +149,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                     "مرحله اول",
                     60m,
                     1,
-                    DataClassification.NormalCode));
+                    DataClassification.NormalCode, CodingTestUnits.UnitId));
             Assert.True(stageNode.IsSuccess, stageNode.IsFailure ? stageNode.Error.ToString() : string.Empty);
 
             var activityNode = await nodeService.CreateAsync(
@@ -163,7 +163,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                     "فعالیت زیر مرحله سفارشی",
                     30m,
                     1,
-                    DataClassification.InternalCode));
+                    DataClassification.InternalCode, CodingTestUnits.UnitId));
             Assert.True(activityNode.IsSuccess, activityNode.IsFailure ? activityNode.Error.ToString() : string.Empty);
 
             var updated = await nodeService.UpdateAsync(
@@ -174,7 +174,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                     40m,
                     2,
                     DataClassification.InternalCode,
-                    true));
+                    true, CodingTestUnits.UnitId));
             Assert.True(updated.IsSuccess);
             Assert.Equal(40m, updated.Value.Weight);
 
@@ -217,7 +217,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "برنامه RLS",
                 100m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, CodingTestUnits.UnitId).Value;
             var subA = WbsNode.Create(
                 clock,
                 SysAdminId,
@@ -230,7 +230,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "زیرپروژه الف",
                 50m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, CodingTestUnits.UnitId).Value;
             var subB = WbsNode.Create(
                 clock,
                 SysAdminId,
@@ -243,7 +243,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "زیرپروژه ب",
                 50m,
                 2,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, CodingTestUnits.UnitId).Value;
             confidentialA = WbsNode.Create(
                 clock,
                 SysAdminId,
@@ -256,7 +256,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "بسته محرمانه الف",
                 50m,
                 1,
-                DataClassification.Confidential).Value;
+                DataClassification.Confidential, CodingTestUnits.UnitId).Value;
             normalB = WbsNode.Create(
                 clock,
                 SysAdminId,
@@ -269,7 +269,7 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                 "بسته عادی ب",
                 50m,
                 1,
-                DataClassification.Normal).Value;
+                DataClassification.Normal, CodingTestUnits.UnitId).Value;
 
             seed.WbsNodes.AddRange(prog, subA, subB, confidentialA, normalB);
             await seed.SaveChangesAsync();

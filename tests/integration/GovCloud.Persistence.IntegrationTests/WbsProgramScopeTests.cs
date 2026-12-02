@@ -47,7 +47,7 @@ public sealed class WbsProgramScopeTests(PersistencePostgresFixture fixture)
         var clock = new SystemClock();
         var level = WbsLevelDefinition.Create(clock, actor, "race_" + suffix, "سطح رقابت " + suffix, [], true).Value;
         var node = WbsNode.Create(clock, actor, "RACE-" + suffix, level, null, null,
-            program, program, "گره رقابت", 1, 0, DataClassification.Normal).Value;
+            program, program, "گره رقابت", 1, 0, DataClassification.Normal, CodingTestUnits.UnitId).Value;
         await using (var seed = Context(fixture.MigratorConnectionString))
         {
             seed.WbsLevels.Add(level);
@@ -97,7 +97,7 @@ public sealed class WbsProgramScopeTests(PersistencePostgresFixture fixture)
         var clock = new SystemClock();
         var level = WbsLevelDefinition.Create(clock, user, "test_" + suffix, "سطح " + suffix, [], true).Value;
         var node = WbsNode.Create(clock, user, "REF-" + suffix, level, null, null,
-            program, program, "گره دارای سطح", 1, 0, DataClassification.Normal).Value;
+            program, program, "گره دارای سطح", 1, 0, DataClassification.Normal, CodingTestUnits.UnitId).Value;
         await using (var seed = Context(fixture.MigratorConnectionString))
         {
             seed.WbsLevels.Add(level);
@@ -133,11 +133,11 @@ public sealed class WbsProgramScopeTests(PersistencePostgresFixture fixture)
         var level = WbsLevelCatalog.CreateDefaults(clock, user).Value
             .Single(level => level.BusinessCode == WellKnownWbsLevelCodes.Program);
         var normalA = WbsNode.Create(clock, user, $"PA-{programA:N}", level, null, null,
-            programA, programA, "برنامه الف", 100, 0, DataClassification.Normal).Value;
+            programA, programA, "برنامه الف", 100, 0, DataClassification.Normal, CodingTestUnits.UnitId).Value;
         var secretA = WbsNode.Create(clock, user, $"PS-{programA:N}", level, null, null,
-            programA, programA, "برنامه محرمانه الف", 100, 0, DataClassification.Confidential).Value;
+            programA, programA, "برنامه محرمانه الف", 100, 0, DataClassification.Confidential, CodingTestUnits.UnitId).Value;
         var normalB = WbsNode.Create(clock, user, $"PB-{programB:N}", level, null, null,
-            programB, programB, "برنامه ب", 100, 0, DataClassification.Normal).Value;
+            programB, programB, "برنامه ب", 100, 0, DataClassification.Normal, CodingTestUnits.UnitId).Value;
 
         await using (var seed = Context(fixture.MigratorConnectionString))
         {

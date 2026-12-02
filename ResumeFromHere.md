@@ -1,4 +1,32 @@
-# Resume from this checkpoint — 2026-12-01
+# نقطه ادامه جدید — 2026-12-02
+
+این بخش بر یادداشت تاریخی ۲۰۲۶-۱۲-۰۱ در ادامه فایل مقدم است. مخزن `G:\GTest\GCloud.Back`، شاخه `main` و HEAD پیش از ثبت P081 برابر `a38f3fdf03fc36368ae388af65a97a15cbe85e80` است. کاربر در ۲۰۲۶-۱۲-۰۲ صریحاً گفت «کامیت و پوش کن»؛ ثبت و پوش همین تحویل مجاز است و نتیجه پس از اجرا ثبت می‌شود. deploy یا تغییر realm/DB موجود مجاز نشده است. `.agents/` و `graphify-out/` از قبل untracked بودند و حفظ شده‌اند.
+
+## نتیجه ادامه checkpoint
+
+سه gate باز، در سه اجرای جدا، واقعاً گذشتند: Host بدون Keycloak ‏۷۱/۷۱ همراه teardown سالم؛ Keycloak HTTPS ‏۱/۱ با password-only ردشده، OTP واقعی، PKCE، اعتبارسنجی JWT/AMR، LOGIN_ERROR و لغو واقعی نشست؛ Persistence کامل ‏۵۶/۵۶. شواهد به‌ترتیب در `artifacts/remediation/host-resume/host-resume.trx`، `keycloak-https/keycloak-https.trx` و `persistence-resume/persistence-resume.trx` هستند. اجرای گسترده‌تر بعدی، cleanup متناوب را دوباره باز کرد و اصلاح تست تازه لازم شد؛ بنابراین P080 نیز تا پوش مجاز اصلاح حاضر تیک نخورده است. مرحله ۸ کامل نیست.
+
+## P081 / FR-STR-02
+
+درخت OBS در Coding، CRUD احرازشده `/api/v1/coding/obs-units`، محدودیت عمق/فرزند و پیوند اجباری `ResponsibleUnitId` روی همه گره‌های WBS پیاده شده‌اند. تغییر واحد مسئول از همان مسیر WBS با مجوز PlanProgress، RLS و ممیزی اتمیک انجام می‌شود. واحد سازمانی پیکربندی مشترک است و مجوز WBS ایجاد نمی‌کند. حذف/غیرفعال‌سازی واحد دارای فرزند یا WBS زنده حتی پشت RLS رد می‌شود؛ قفل مرجع و guard پایگاه هر دو ترتیب رقابت را کنترل می‌کنند. والد OBS پس از ایجاد ثابت است. RACI / P082 ساخته نشده است.
+
+ADR: `docs/adr/0010-obs-responsibility.md`. راهنمای ارتقای داده قدیمی: `docs/ops/obs-responsibility-upgrade.md`. migration اول `20261202043644_AddObsResponsibility` ستون nullable و OBS را ایجاد می‌کند؛ migration دوم `20261202043700_RequireWbsResponsibility` تا نگاشت صریح همه ردیف‌های موجود به واحد واقعی انجام نشود fail-closed می‌ماند. واحد ساختگی یا backfill حدسی تولیدی نداریم. Host جدید روی DB نیمه‌ارتقایافته اجرا نشود. قرارداد POST/PUT WBS عمداً فیلد مسئول را اجباری کرده؛ کلاینت قدیمی باید اصلاح شود.
+
+تست focused یک خطای واقعی آشکار کرد: entity نامعتبر بعد rollback در ChangeTracker می‌ماند و درخواست بعدی همان context را خراب می‌کرد. تمام rollbackهای EfCodingStore اکنون tracker را پاک می‌کنند؛ شکست ممیزی OBS هم rollback و پاک‌سازی دارد. تست رگرسیون واقعی PostgreSQL از شکست مرجع به ثبت معتبر و از شکست ممیزی به بازخوانی داده اولیه می‌رود. assertion یا کنترل امنیتی تضعیف نشده است.
+
+## شواهد P081 و تحویل
+
+گزارش معتبر این نوبت: `docs/reviews/2026-12-02-p081.md`. Architecture ‏۲۳/۲۳، Coding ‏۱۹/۱۹ و Persistence کامل ‏۶۳/۶۳ گذشتند؛ هفت case تازه PostgreSQL شامل ارتقای داده قدیمی، CRUD/حدود/مجوز، شکست ممیزی، پیوند مسئول، RLS-hidden races و رد snapshot isolation هستند. اجرای focused HTTP ‏۳/۳ هم پاس است. مسیر شواهد نهایی: `artifacts/remediation/p081-final/`.
+
+اجرای بعدی Host با وجود ۷۴ case موفق، در cleanup خطای EventLogInternal و exit1 داشت؛ آن اجرا موفق کلی شمرده نمی‌شود. بررسی source رسمی .NET10.0.13 نشان داد entrypoint `RunAsync` و DeferredHost در WebApplicationFactory هر دو StopAsync همان میزبان را فراخوانی می‌کنند؛ یکی می‌تواند logger را هنگام پایان توقف دیگری dispose کند. ADR0011 و `CoordinatedTestHost` فقط در fixtureهای integration این دو مسیر را به یک Stop task مشترک وصل می‌کنند و dispose را پس از پایان توقف قرار می‌دهند؛ logger تولیدی و redaction تغییر نکرده و خطایی swallow نشده است. بازبین یک خطر deadlock ناشی از context capture را بازتولید کرد؛ ConfigureAwait(false) و تست UnpumpedContext آن را پوشش دادند. چهار تست تازه coalescing/failure/context/real-factory-lifetime پاس شدند. **اجرای نهایی کامل Host شامل Keycloak واقعی: ۷۹/۷۹، صفر skipped، exit0 و cleanup سالم**، `host-final.trx`. SharedKernel مجدداً ۱۳۶/۱۳۶ پاس شد. build نهایی کل راهکار صفر هشدار/خطا (۵٫۷۵ ثانیه)، formatter verify-no-changes exit0. صرف نتیجه ۷۴تایی را شاهد سبز Host معرفی نکن.
+
+بازبینی مستقل فقط‌خواندنی امنیت/همزمانی یافته باز قابل‌اثبات ندارد؛ بازبین probe محدود حافظه‌ای context/disposal را اجرا و پس از اصلاح دوباره تأیید کرد، اما suiteهای build/test یا Docker اجرا نکرد. آزمون‌های جدول گزارش توسط نویسنده این چت اجرا شده‌اند. Graphify CLI اکنون کار می‌کند: query/explain/affected استفاده و با منبع تطبیق داده شد؛ گراف موجود برای OBS تازه و Keycloak live ناقص است. `save-result` در حافظه محلی Graphify ثبت شد. MCP و recall/remember در ابزارهای این چت موجود نیستند. مهارت‌ها/ابزارهای .NET نام‌برده AGENTS، از جمله slopwatch/crap-analysis، در مسیرهای نصب و ابزارهای global پیدا نشدند؛ اجرای آن‌ها ادعا نمی‌شود.
+
+**ثبت و پوش P080/P081 اکنون صریحاً مجاز است؛ تیک‌ها تا موفقیت واقعی push نگه داشته شده‌اند.** فقط ۴۵ فایل فهرست‌شده در گزارش این تحویل را stage کن و `.agents/`، `graphify-out/` و artifactها را وارد نکن؛ پس از پوش موفق، نتیجه و تیک‌ها را در یک ثبت مستنداتی تکمیل کن. بدون درخواست تازه سراغ P082 نرو. گواهی امنیتی پیش از بهره‌برداری، یکپارچگی‌های موکول قبلی و اجرای Linux CI همچنان بازند؛ این تحویل آمادگی تولید اعلام نمی‌کند.
+
+---
+
+# سابقه checkpoint — 2026-12-01
 
 ## درخواست و وضعیت واقعی
 

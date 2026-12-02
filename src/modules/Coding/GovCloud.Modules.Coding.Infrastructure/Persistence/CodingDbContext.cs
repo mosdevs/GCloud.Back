@@ -16,9 +16,19 @@ public sealed class CodingDbContext : GovCloudDbContext
 
     public DbSet<WbsNode> WbsNodes => Set<WbsNode>();
 
+    public DbSet<ObsUnit> ObsUnits => Set<ObsUnit>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ObsUnit>(entity =>
+        {
+            entity.Property(unit => unit.BusinessCode).HasMaxLength(ObsUnit.MaxCodeLength);
+            entity.Property(unit => unit.Title).HasMaxLength(ObsUnit.MaxTitleLength);
+            entity.Property(unit => unit.TitleNormalized).HasMaxLength(ObsUnit.MaxTitleLength);
+            entity.HasOne<ObsUnit>().WithMany().HasForeignKey(unit => unit.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<WbsLevelDefinition>(entity =>
         {
@@ -62,6 +72,14 @@ public sealed class CodingDbContext : GovCloudDbContext
         });
 
         ApplyGovCloudConventions(modelBuilder);
+
+        modelBuilder.Entity<ObsUnit>(entity =>
+        {
+            entity.HasIndex(unit => unit.BusinessCode).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_obs_unit_business_code");
+            entity.ToTable(table => table.HasCheckConstraint("ck_obs_unit_no_self_parent", "parent_id IS NULL OR parent_id <> id"));
+        });
+
+        modelBuilder.Entity<WbsNode>().HasOne<ObsUnit>().WithMany().HasForeignKey(node => node.ResponsibleUnitId).OnDelete(DeleteBehavior.Restrict).IsRequired();
 
         var parentIdListComparer = new ValueComparer<List<Guid>>(
             (left, right) => GuidListsEqual(left, right),

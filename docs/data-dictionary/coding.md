@@ -1,5 +1,22 @@
 # فرهنگ داده
 
+## coding.obs_unit
+
+واحد ساختار شکست سازمانی
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `business_code` | character varying(100) | کد معنادار کسب‌وکار |
+| `created_at` | timestamp with time zone | زمان ایجاد |
+| `created_by` | uuid | ایجادکننده |
+| `deleted_at` | timestamp with time zone | زمان حذف منطقی |
+| `deleted_by` | uuid | حذف‌کننده |
+| `id` | uuid | شناسه داخلی |
+| `is_active` | boolean | وضعیت فعال |
+| `parent_id` | uuid | شناسه واحد والد |
+| `title` | character varying(250) | عنوان واحد |
+| `title_normalized` | character varying(250) | عنوان نرمال‌شده واحد |
+
 ## coding.wbs_level_definition
 
 تعریف سطح ساختار شکست کار
@@ -36,6 +53,7 @@
 | `level_id` | uuid | شناسه سطح ساختار شکست |
 | `parent_id` | uuid | شناسه گره والد |
 | `program_id` | uuid | شناسه برنامه کلان |
+| `responsible_unit_id` | uuid | شناسه واحد مسئول سازمانی |
 | `sort_order` | integer | ترتیب نمایش |
 | `subproject_id` | uuid | شناسه زیرپروژه |
 | `title` | character varying(250) | عنوان گره |

@@ -36,6 +36,7 @@ public sealed class AuthenticationApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            CoordinatedTestHost.Register(services);
             services.RemoveAll<ILocalAccountBySubjectQuery>();
             services.AddSingleton<ILocalAccountBySubjectQuery>(Accounts);
 

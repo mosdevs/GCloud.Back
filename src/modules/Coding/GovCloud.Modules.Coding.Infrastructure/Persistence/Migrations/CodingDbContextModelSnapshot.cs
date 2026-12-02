@@ -24,6 +24,81 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("GovCloud.Modules.Coding.Domain.ObsUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active")
+                        .HasComment("وضعیت فعال");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id")
+                        .HasComment("شناسه واحد والد");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("title")
+                        .HasComment("عنوان واحد");
+
+                    b.Property<string>("TitleNormalized")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("title_normalized")
+                        .HasComment("عنوان نرمال‌شده واحد");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_obs_unit_business_code")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("obs_unit", "coding", t =>
+                        {
+                            t.HasComment("واحد ساختار شکست سازمانی");
+
+                            t.HasCheckConstraint("ck_obs_unit_no_self_parent", "parent_id IS NULL OR parent_id <> id");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Coding.Domain.WbsLevelDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -172,6 +247,11 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
                         .HasColumnName("program_id")
                         .HasComment("شناسه برنامه کلان");
 
+                    b.Property<Guid>("ResponsibleUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_unit_id")
+                        .HasComment("شناسه واحد مسئول سازمانی");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order")
@@ -214,6 +294,8 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
                     b.HasIndex("ParentId")
                         .HasDatabaseName("ix_wbs_node_parent_id");
 
+                    b.HasIndex("ResponsibleUnitId");
+
                     b.HasIndex("SubprojectId")
                         .HasDatabaseName("ix_wbs_node_subproject_id");
 
@@ -234,6 +316,14 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GovCloud.Modules.Coding.Domain.ObsUnit", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Coding.Domain.ObsUnit", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Coding.Domain.WbsNode", b =>
                 {
                     b.HasOne("GovCloud.Modules.Coding.Domain.WbsLevelDefinition", null)
@@ -246,6 +336,12 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GovCloud.Modules.Coding.Domain.ObsUnit", null)
+                        .WithMany()
+                        .HasForeignKey("ResponsibleUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

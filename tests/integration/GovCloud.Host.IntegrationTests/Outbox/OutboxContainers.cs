@@ -141,6 +141,7 @@ public sealed class OutboxWebFactory(string postgresConnectionString, string rab
         });
         builder.ConfigureTestServices(services =>
         {
+            CoordinatedTestHost.Register(services);
             services.AddSingleton<IStartupFilter, OutboxProbeStartupFilter>();
             services.AddSingleton<IContractEndedHandler>(handler);
         });

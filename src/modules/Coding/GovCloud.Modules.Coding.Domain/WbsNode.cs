@@ -28,6 +28,9 @@ public sealed class WbsNode : Entity
     [ColumnDescription("شناسه سطح ساختار شکست")]
     public Guid LevelId { get; private set; }
 
+    [ColumnDescription("شناسه واحد مسئول سازمانی")]
+    public Guid ResponsibleUnitId { get; private set; }
+
     [ColumnDescription("عنوان گره")]
     public string Title { get; private set; } = string.Empty;
 
@@ -68,13 +71,15 @@ public sealed class WbsNode : Entity
         string titleNormalized,
         decimal weight,
         int sortOrder,
-        DataClassification classification)
+        DataClassification classification,
+        Guid responsibleUnitId)
         : base(id, businessCode, createdAt, createdBy)
     {
         ProgramId = programId;
         SubprojectId = subprojectId;
         ParentId = parentId;
         LevelId = levelId;
+        ResponsibleUnitId = responsibleUnitId;
         Title = title;
         TitleNormalized = titleNormalized;
         Weight = weight;
@@ -95,10 +100,16 @@ public sealed class WbsNode : Entity
         string title,
         decimal weight,
         int sortOrder,
-        DataClassification classification)
+        DataClassification classification,
+        Guid responsibleUnitId)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(level);
+
+        if (responsibleUnitId == Guid.Empty)
+        {
+            return Result.Failure<WbsNode>(CodingErrors.ResponsibleUnitRequired());
+        }
 
         if (actorId == Guid.Empty)
         {
@@ -187,7 +198,8 @@ public sealed class WbsNode : Entity
                 PersianTextNormalization.Normalize(trimmedTitle),
                 weight,
                 sortOrder,
-                classification));
+                classification,
+                responsibleUnitId));
     }
 
     public Result UpdateDetails(
@@ -195,11 +207,17 @@ public sealed class WbsNode : Entity
         decimal weight,
         int sortOrder,
         DataClassification classification,
-        bool isActive)
+        bool isActive,
+        Guid responsibleUnitId)
     {
         if (IsDeleted)
         {
             return Result.Failure(CommonErrors.AlreadyDeleted());
+        }
+
+        if (responsibleUnitId == Guid.Empty)
+        {
+            return Result.Failure(CodingErrors.ResponsibleUnitRequired());
         }
 
         var trimmedTitle = title?.Trim() ?? string.Empty;
@@ -229,6 +247,7 @@ public sealed class WbsNode : Entity
         SortOrder = sortOrder;
         ClassificationCode = classification.Code;
         IsActive = isActive;
+        ResponsibleUnitId = responsibleUnitId;
         return Result.Success();
     }
 

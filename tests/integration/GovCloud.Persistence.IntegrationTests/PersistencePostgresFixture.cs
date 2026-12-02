@@ -64,6 +64,7 @@ public sealed class PersistencePostgresFixture : IAsyncLifetime
         await new IdentityModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
         await new AuditModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
         await new CodingModuleMigrations().ApplyMigrationsAsync(MigratorConnectionString);
+        await CodingTestUnits.SeedAsync(MigratorConnectionString);
 
         await using var migrator = new NpgsqlConnection(MigratorConnectionString);
         await migrator.OpenAsync();

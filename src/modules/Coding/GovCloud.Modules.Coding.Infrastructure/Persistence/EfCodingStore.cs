@@ -58,7 +58,7 @@ internal sealed class EfCodingStore(
             var parentCheck = validateParentLevels(existingLevelIds);
             if (parentCheck.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsLevelDefinition>(parentCheck.Error);
             }
 
@@ -68,7 +68,7 @@ internal sealed class EfCodingStore(
             var audit = await auditWriter.AppendAsync(auditDraft, transaction.GetDbTransaction(), cancellationToken);
             if (audit.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsLevelDefinition>(audit.Error);
             }
 
@@ -77,7 +77,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             if (TryMapLevelDuplicate(exception, out var duplicate) || TryMapLevelReferenceViolation(exception, out duplicate))
             {
                 return Result.Failure<WbsLevelDefinition>(duplicate);
@@ -87,7 +87,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -112,7 +112,7 @@ internal sealed class EfCodingStore(
                 .SingleOrDefaultAsync(candidate => candidate.Id == levelId, cancellationToken);
             if (level is null)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsLevelDefinition>(CodingErrors.LevelNotFound());
             }
 
@@ -120,7 +120,7 @@ internal sealed class EfCodingStore(
             var decision = update(level, existingLevelIds);
             if (decision.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsLevelDefinition>(decision.Error);
             }
 
@@ -129,7 +129,7 @@ internal sealed class EfCodingStore(
             var audit = await auditWriter.AppendAsync(buildAudit(level), transaction.GetDbTransaction(), cancellationToken);
             if (audit.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsLevelDefinition>(audit.Error);
             }
 
@@ -138,7 +138,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             if (TryMapLevelDuplicate(exception, out var duplicate) || TryMapLevelReferenceViolation(exception, out duplicate))
             {
                 return Result.Failure<WbsLevelDefinition>(duplicate);
@@ -148,7 +148,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -173,7 +173,7 @@ internal sealed class EfCodingStore(
                 .SingleOrDefaultAsync(candidate => candidate.Id == levelId, cancellationToken);
             if (level is null)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure(CodingErrors.LevelNotFound());
             }
 
@@ -184,7 +184,7 @@ internal sealed class EfCodingStore(
             var decision = delete(level, inUse);
             if (decision.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return decision;
             }
 
@@ -193,7 +193,7 @@ internal sealed class EfCodingStore(
             var audit = await auditWriter.AppendAsync(buildAudit(level), transaction.GetDbTransaction(), cancellationToken);
             if (audit.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure(audit.Error);
             }
 
@@ -202,13 +202,13 @@ internal sealed class EfCodingStore(
         }
         catch (Exception exception) when (TryMapLevelReferenceViolation(exception, out _))
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             TryMapLevelReferenceViolation(exception, out var error);
             return Result.Failure(error);
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -256,7 +256,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -293,7 +293,7 @@ internal sealed class EfCodingStore(
                 var audit = await auditWriter.AppendAsync(auditDraft, transaction.GetDbTransaction(), cancellationToken);
                 if (audit.IsFailure)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
+                    await RollbackAndClearAsync(transaction, cancellationToken);
                     return Result.Failure<WbsNode?>(audit.Error);
                 }
             }
@@ -303,7 +303,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -333,7 +333,7 @@ internal sealed class EfCodingStore(
                 .SingleOrDefaultAsync(candidate => candidate.Id == levelId, cancellationToken);
             if (level is null)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsNode>(CodingErrors.LevelNotFound());
             }
 
@@ -345,14 +345,14 @@ internal sealed class EfCodingStore(
             {
                 if (parentId.Value == Guid.Empty)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
+                    await RollbackAndClearAsync(transaction, cancellationToken);
                     return Result.Failure<WbsNode>(CodingErrors.ParentNodeNotFound());
                 }
 
                 parent = await LockNodeByIdAsync(parentId.Value, cancellationToken);
                 if (parent is null)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
+                    await RollbackAndClearAsync(transaction, cancellationToken);
                     return Result.Failure<WbsNode>(CodingErrors.ParentNodeNotFound());
                 }
 
@@ -361,14 +361,14 @@ internal sealed class EfCodingStore(
                     .SingleOrDefaultAsync(candidate => candidate.Id == parent.LevelId, cancellationToken);
                 if (parentLevel is null)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
+                    await RollbackAndClearAsync(transaction, cancellationToken);
                     return Result.Failure<WbsNode>(CodingErrors.ParentLevelInvalid());
                 }
 
                 var depthResult = await ComputeDepthAsync(parent, cancellationToken);
                 if (depthResult.IsFailure)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
+                    await RollbackAndClearAsync(transaction, cancellationToken);
                     return Result.Failure<WbsNode>(depthResult.Error);
                 }
 
@@ -382,7 +382,7 @@ internal sealed class EfCodingStore(
             var built = buildNode(level, parent, parentLevel, parentDepth, siblingCount);
             if (built.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return built;
             }
 
@@ -393,7 +393,7 @@ internal sealed class EfCodingStore(
             var audit = await auditWriter.AppendAsync(buildAudit(node), transaction.GetDbTransaction(), cancellationToken);
             if (audit.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsNode>(audit.Error);
             }
 
@@ -402,7 +402,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             if (IsUniqueViolation(exception, "ux_wbs_node_business_code"))
             {
                 return Result.Failure<WbsNode>(CodingErrors.NodeDuplicateCode());
@@ -413,7 +413,7 @@ internal sealed class EfCodingStore(
                 return Result.Failure<WbsNode>(invalidLevel);
             }
 
-            if (TryMapRlsViolation(exception, out var unauthorized))
+            if (TryMapLevelReferenceViolation(exception, out var unauthorized) || TryMapRlsViolation(exception, out unauthorized))
             {
                 return Result.Failure<WbsNode>(unauthorized);
             }
@@ -422,7 +422,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -449,14 +449,14 @@ internal sealed class EfCodingStore(
             var node = await LockNodeByIdAsync(nodeId, cancellationToken);
             if (node is null)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsNode>(CodingErrors.NodeNotFound());
             }
 
             var decision = updateNode(node);
             if (decision.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsNode>(decision.Error);
             }
 
@@ -465,7 +465,7 @@ internal sealed class EfCodingStore(
             var audit = await auditWriter.AppendAsync(buildAudit(node), transaction.GetDbTransaction(), cancellationToken);
             if (audit.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure<WbsNode>(audit.Error);
             }
 
@@ -474,7 +474,12 @@ internal sealed class EfCodingStore(
         }
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
+            if (TryMapLevelReferenceViolation(exception, out var invalidReference))
+            {
+                return Result.Failure<WbsNode>(invalidReference);
+            }
+
             if (TryMapRlsViolation(exception, out var unauthorized))
             {
                 return Result.Failure<WbsNode>(unauthorized);
@@ -484,7 +489,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -511,7 +516,7 @@ internal sealed class EfCodingStore(
             var node = await LockNodeByIdAsync(nodeId, cancellationToken);
             if (node is null)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure(CodingErrors.NodeNotFound());
             }
 
@@ -522,7 +527,7 @@ internal sealed class EfCodingStore(
             var decision = deleteNode(node, hasChildren);
             if (decision.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return decision;
             }
 
@@ -531,7 +536,7 @@ internal sealed class EfCodingStore(
             var audit = await auditWriter.AppendAsync(buildAudit(node), transaction.GetDbTransaction(), cancellationToken);
             if (audit.IsFailure)
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await RollbackAndClearAsync(transaction, cancellationToken);
                 return Result.Failure(audit.Error);
             }
 
@@ -540,7 +545,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             if (TryMapRlsViolation(exception, out var unauthorized))
             {
                 return Result.Failure(unauthorized);
@@ -550,7 +555,7 @@ internal sealed class EfCodingStore(
         }
         catch (Exception)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await RollbackAndClearAsync(transaction, cancellationToken);
             throw;
         }
     }
@@ -568,7 +573,7 @@ internal sealed class EfCodingStore(
         await db.WbsNodes
             .FromSql(
                 $"""
-                 SELECT id, program_id, subproject_id, parent_id, level_id, title, title_normalized,
+                 SELECT id, program_id, subproject_id, parent_id, level_id, responsible_unit_id, title, title_normalized,
                         weight, sort_order, classification_code, is_active,
                         business_code, created_at, created_by, deleted_at, deleted_by
                  FROM coding.wbs_node
@@ -607,6 +612,12 @@ internal sealed class EfCodingStore(
 
     private static bool TryMapLevelReferenceViolation(Exception exception, out Error error)
     {
+        var reference = exception as PostgresException ?? exception.InnerException as PostgresException;
+        if (reference?.ConstraintName == "ck_wbs_responsible_unit")
+        {
+            error = CodingErrors.ObsNotFound();
+            return true;
+        }
         foreach (var postgres in EnumeratePostgresExceptions(exception))
         {
             if (postgres.SqlState != PostgresErrorCodes.CheckViolation) continue;
@@ -679,4 +690,11 @@ internal sealed class EfCodingStore(
             }
         }
     }
+
+    private async Task RollbackAndClearAsync(IDbContextTransaction transaction, CancellationToken cancellationToken)
+    {
+        await transaction.RollbackAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+    }
+
 }

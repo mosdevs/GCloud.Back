@@ -28,7 +28,7 @@ public sealed class WbsNodeTests
             "برنامه کلان ابر دولت",
             100m,
             1,
-            DataClassification.Normal).Value;
+            DataClassification.Normal, Guid.NewGuid()).Value;
 
         var subproject = WbsNode.Create(
             _clock,
@@ -42,7 +42,7 @@ public sealed class WbsNodeTests
             "زیرپروژه اول",
             50m,
             1,
-            DataClassification.Internal).Value;
+            DataClassification.Internal, Guid.NewGuid()).Value;
 
         Assert.Equal(program.Id, subproject.ProgramId);
         Assert.Equal(subproject.Id, subproject.SubprojectId);
@@ -59,7 +59,7 @@ public sealed class WbsNodeTests
             "بسته کاری اول",
             25m,
             1,
-            DataClassification.Internal).Value;
+            DataClassification.Internal, Guid.NewGuid()).Value;
 
         Assert.Equal(program.Id, workPackage.ProgramId);
         Assert.Equal(subproject.Id, workPackage.SubprojectId);
@@ -76,7 +76,7 @@ public sealed class WbsNodeTests
             "فعالیت اول",
             10m,
             1,
-            DataClassification.Normal).Value;
+            DataClassification.Normal, Guid.NewGuid()).Value;
 
         Assert.Equal(workPackage.Id, activity.ParentId);
         Assert.Equal(subproject.Id, activity.SubprojectId);
@@ -100,7 +100,7 @@ public sealed class WbsNodeTests
             "برنامه",
             100m,
             1,
-            DataClassification.Normal).Value;
+            DataClassification.Normal, Guid.NewGuid()).Value;
 
         var invalidActivity = WbsNode.Create(
             _clock,
@@ -114,7 +114,7 @@ public sealed class WbsNodeTests
             "فعالیت نامعتبر",
             10m,
             1,
-            DataClassification.Normal);
+            DataClassification.Normal, Guid.NewGuid());
 
         Assert.True(invalidActivity.IsFailure);
         Assert.Equal(CodingErrors.ParentLevelInvalidCode, invalidActivity.Error.Code);
@@ -131,7 +131,7 @@ public sealed class WbsNodeTests
             "زیرپروژه",
             50m,
             1,
-            DataClassification.Normal).Value;
+            DataClassification.Normal, Guid.NewGuid()).Value;
 
         var mismatchedWp = WbsNode.Create(
             _clock,
@@ -145,7 +145,7 @@ public sealed class WbsNodeTests
             "بسته با محدوده غلط",
             10m,
             1,
-            DataClassification.Normal);
+            DataClassification.Normal, Guid.NewGuid());
 
         Assert.True(mismatchedWp.IsFailure);
         Assert.Equal(CodingErrors.NodeScopeMismatchCode, mismatchedWp.Error.Code);
@@ -169,7 +169,7 @@ public sealed class WbsNodeTests
             "برنامه",
             -1m,
             0,
-            DataClassification.Normal);
+            DataClassification.Normal, Guid.NewGuid());
         Assert.Equal(CodingErrors.NodeWeightInvalidCode, badWeight.Error.Code);
 
         var badSort = WbsNode.Create(
@@ -184,7 +184,7 @@ public sealed class WbsNodeTests
             "برنامه",
             1m,
             -1,
-            DataClassification.Normal);
+            DataClassification.Normal, Guid.NewGuid());
         Assert.Equal(CodingErrors.NodeSortOrderInvalidCode, badSort.Error.Code);
 
         var node = WbsNode.Create(
@@ -199,10 +199,10 @@ public sealed class WbsNodeTests
             "برنامه",
             1m,
             0,
-            DataClassification.Normal).Value;
+            DataClassification.Normal, Guid.NewGuid()).Value;
 
         Assert.True(node.SoftDelete(_clock.UtcNow, ActorId).IsSuccess);
-        var updateDeleted = node.UpdateDetails("جدید", 2m, 1, DataClassification.Normal, true);
+        var updateDeleted = node.UpdateDetails("جدید", 2m, 1, DataClassification.Normal, true, Guid.NewGuid());
         Assert.True(updateDeleted.IsFailure);
         Assert.Equal(CommonErrors.AlreadyDeletedCode, updateDeleted.Error.Code);
     }

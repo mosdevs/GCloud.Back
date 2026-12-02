@@ -4,6 +4,11 @@ namespace GovCloud.Modules.Coding.Domain;
 
 public static class CodingErrors
 {
+    public static Error ObsInvalid() => new("coding.obs_invalid", "کد، عنوان یا والد واحد سازمانی معتبر نیست.");
+    public static Error ObsNotFound() => new("coding.obs_not_found", "واحد سازمانی فعال پیدا نشد.");
+    public static Error ObsInUse() => new("coding.obs_in_use", "واحد سازمانی دارای زیرمجموعه یا گره مسئول است.");
+    public static Error ObsDuplicateCode() => new("coding.obs_duplicate_code", "کد واحد سازمانی تکراری است.");
+    public static Error ResponsibleUnitRequired() => new("coding.responsible_unit_required", "واحد مسئول گره الزامی است.");
     public const string LevelCodeInvalidCode = "coding.level_code_invalid";
     public const string LevelNotFoundCode = "coding.level_not_found";
     public const string LevelInactiveCode = "coding.level_inactive";

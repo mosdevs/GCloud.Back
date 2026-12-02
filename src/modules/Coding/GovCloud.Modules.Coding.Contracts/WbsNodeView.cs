@@ -14,4 +14,5 @@ public sealed record WbsNodeView(
     decimal Weight,
     int SortOrder,
     string ClassificationCode,
-    bool IsActive);
+    bool IsActive,
+    Guid ResponsibleUnitId);

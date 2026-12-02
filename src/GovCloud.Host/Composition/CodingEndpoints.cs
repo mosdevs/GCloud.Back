@@ -124,7 +124,73 @@ internal static class CodingEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        var units = endpoints.MapGroup("/api/v1/coding/obs-units").WithTags("ساختار سازمانی").RequireAuthorization();
+        units.MapGet("/", ListUnitsAsync).WithName("ListObsUnits").Produces<IReadOnlyList<ObsUnitView>>();
+        units.MapGet("/{unitId:guid}", GetUnitAsync).WithName("GetObsUnit").Produces<ObsUnitView>();
+        units.MapPost("/", CreateUnitAsync).WithName("CreateObsUnit").Produces<ObsUnitView>(StatusCodes.Status201Created);
+        units.MapPut("/{unitId:guid}", UpdateUnitAsync).WithName("UpdateObsUnit").Produces<ObsUnitView>();
+        units.MapDelete("/{unitId:guid}", DeleteUnitAsync).WithName("DeleteObsUnit").Produces(StatusCodes.Status204NoContent);
         return endpoints;
+    }
+
+    private static async Task<IResult> ListUnitsAsync(bool? includeInactive, ICurrentUser currentUser, HttpContext httpContext,
+        RequestTrace requestTrace, ObsService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.ListAsync(actor!, includeInactive ?? false, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
+    }
+
+    private static async Task<IResult> CreateUnitAsync(CreateObsUnitRequest request, ICurrentUser currentUser, HttpContext httpContext,
+        RequestTrace requestTrace, ObsService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.CreateAsync(actor!, request.Code ?? string.Empty, request.Title ?? string.Empty, request.ParentId, cancellationToken);
+        return result.IsSuccess ? Results.Created($"/api/v1/coding/obs-units/{result.Value.Id:D}", result.Value) : MapFailure(result.Error);
+    }
+
+    private static async Task<IResult> GetUnitAsync(Guid unitId, ICurrentUser currentUser, HttpContext httpContext,
+        RequestTrace requestTrace, ObsService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.GetAsync(actor!, unitId, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
+    }
+
+    private static async Task<IResult> UpdateUnitAsync(Guid unitId, UpdateObsUnitRequest request, ICurrentUser currentUser, HttpContext httpContext,
+        RequestTrace requestTrace, ObsService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.UpdateAsync(actor!, unitId, request.Title ?? string.Empty, request.IsActive, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
+    }
+
+    private static async Task<IResult> DeleteUnitAsync(Guid unitId, ICurrentUser currentUser, HttpContext httpContext,
+        RequestTrace requestTrace, ObsService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.DeleteAsync(actor!, unitId, cancellationToken);
+        return result.IsSuccess ? Results.NoContent() : MapFailure(result.Error);
     }
 
     private static async Task<IResult> ListLevelsAsync(
@@ -295,7 +361,8 @@ internal static class CodingEndpoints
                 request.Title ?? string.Empty,
                 request.Weight,
                 request.SortOrder,
-                request.ClassificationCode ?? DataClassification.NormalCode),
+                request.ClassificationCode ?? DataClassification.NormalCode,
+                request.ResponsibleUnitId),
             cancellationToken);
 
         return result.IsSuccess
@@ -326,7 +393,8 @@ internal static class CodingEndpoints
                 request.Weight,
                 request.SortOrder,
                 request.ClassificationCode ?? DataClassification.NormalCode,
-                request.IsActive),
+                request.IsActive,
+                request.ResponsibleUnitId),
             cancellationToken);
 
         return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
@@ -386,9 +454,9 @@ internal static class CodingEndpoints
             CodingErrors.UnauthorizedCode => Results.Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 detail: "دسترسی به این عملیات مجاز نیست."),
-            CodingErrors.LevelNotFoundCode or CodingErrors.NodeNotFoundCode or CodingErrors.ParentNodeNotFoundCode =>
+            "coding.obs_not_found" or CodingErrors.LevelNotFoundCode or CodingErrors.NodeNotFoundCode or CodingErrors.ParentNodeNotFoundCode =>
                 Results.Problem(statusCode: StatusCodes.Status404NotFound, detail: error.Message),
-            CodingErrors.LevelDuplicateCodeCode
+            "coding.obs_in_use" or "coding.obs_duplicate_code" or CodingErrors.LevelDuplicateCodeCode
                 or CodingErrors.LevelDuplicateTitleCode
                 or CodingErrors.NodeDuplicateCodeCode
                 or CodingErrors.LevelInUseCode
@@ -407,6 +475,9 @@ internal sealed record CreateWbsLevelRequest(
     IReadOnlyList<Guid>? AllowedParentLevelIds,
     bool AcceptsActivities);
 
+internal sealed record CreateObsUnitRequest(string? Code, string? Title, Guid? ParentId);
+internal sealed record UpdateObsUnitRequest(string? Title, bool IsActive);
+
 internal sealed record UpdateWbsLevelRequest(
     string? Title,
     IReadOnlyList<Guid>? AllowedParentLevelIds,
@@ -422,11 +493,13 @@ internal sealed record CreateWbsNodeRequest(
     string? Title,
     decimal Weight,
     int SortOrder,
-    string? ClassificationCode);
+    string? ClassificationCode,
+    Guid ResponsibleUnitId);
 
 internal sealed record UpdateWbsNodeRequest(
     string? Title,
     decimal Weight,
     int SortOrder,
     string? ClassificationCode,
-    bool IsActive);
+    bool IsActive,
+    Guid ResponsibleUnitId);

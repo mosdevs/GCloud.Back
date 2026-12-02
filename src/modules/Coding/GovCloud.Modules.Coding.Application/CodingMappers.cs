@@ -27,5 +27,6 @@ internal static class CodingMappers
             node.Weight,
             node.SortOrder,
             node.ClassificationCode,
-            node.IsActive);
+            node.IsActive,
+            node.ResponsibleUnitId);
 }

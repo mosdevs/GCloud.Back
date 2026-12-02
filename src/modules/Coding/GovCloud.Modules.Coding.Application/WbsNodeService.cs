@@ -117,6 +117,11 @@ public sealed class WbsNodeService(
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(command);
 
+        if (command.ResponsibleUnitId == Guid.Empty)
+        {
+            return Result.Failure<WbsNodeView>(CodingErrors.ResponsibleUnitRequired());
+        }
+
         if (!actor.Subject.IsActive || actor.Subject.UserAccountId == Guid.Empty)
         {
             return Result.Failure<WbsNodeView>(CodingErrors.Unauthorized());
@@ -168,7 +173,8 @@ public sealed class WbsNodeService(
                     command.Title,
                     command.Weight,
                     command.SortOrder,
-                    classification);
+                    classification,
+                    command.ResponsibleUnitId);
                 if (created.IsFailure)
                 {
                     return created;
@@ -191,6 +197,7 @@ public sealed class WbsNodeService(
                     [
                         CodingAuditHelper.Field("business_code", null, node.BusinessCode, isConfidential),
                         CodingAuditHelper.Field("title", null, node.Title, isConfidential),
+                        CodingAuditHelper.Field("responsible_unit_id", null, node.ResponsibleUnitId.ToString("D"), isConfidential),
                         CodingAuditHelper.Field(
                             "weight",
                             null,
@@ -212,6 +219,11 @@ public sealed class WbsNodeService(
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(command);
+
+        if (command.ResponsibleUnitId == Guid.Empty)
+        {
+            return Result.Failure<WbsNodeView>(CodingErrors.ResponsibleUnitRequired());
+        }
 
         if (!actor.Subject.IsActive || actor.Subject.UserAccountId == Guid.Empty)
         {
@@ -245,6 +257,7 @@ public sealed class WbsNodeService(
                     return Result.Failure(CodingErrors.Unauthorized());
                 }
 
+                var beforeResponsible = node.ResponsibleUnitId;
                 var beforeTitle = node.Title;
                 var beforeWeight = node.Weight;
                 var beforeSortOrder = node.SortOrder;
@@ -256,7 +269,8 @@ public sealed class WbsNodeService(
                     command.Weight,
                     command.SortOrder,
                     nextClassification,
-                    command.IsActive);
+                    command.IsActive,
+                    command.ResponsibleUnitId);
                 if (updated.IsFailure)
                 {
                     return updated;
@@ -266,6 +280,10 @@ public sealed class WbsNodeService(
                     || node.Classification == DataClassification.Confidential;
 
                 changes.Clear();
+                if (beforeResponsible != node.ResponsibleUnitId)
+                {
+                    changes.Add(CodingAuditHelper.Field("responsible_unit_id", beforeResponsible.ToString("D"), node.ResponsibleUnitId.ToString("D"), confidential));
+                }
                 if (!string.Equals(beforeTitle, node.Title, StringComparison.Ordinal))
                 {
                     changes.Add(CodingAuditHelper.Field("title", beforeTitle, node.Title, confidential));

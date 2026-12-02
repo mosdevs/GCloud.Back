@@ -24,11 +24,13 @@ public static class CodingServiceCollectionExtensions
         services.TryAddSingleton<IClock, SystemClock>();
         services.AddScoped<IWbsLevelService, WbsLevelService>();
         services.AddScoped<IWbsNodeService, WbsNodeService>();
+        services.AddScoped<ObsService>();
 
         var connectionString = configuration.GetConnectionString("Primary");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddScoped<ICodingStore, UnconfiguredCodingStore>();
+            services.AddScoped<IObsStore, UnconfiguredObsStore>();
             return services;
         }
 
@@ -38,6 +40,7 @@ public static class CodingServiceCollectionExtensions
                 npgsql => npgsql.MigrationsAssembly(typeof(CodingModuleMigrations).Assembly.GetName().Name)));
 
         services.AddScoped<ICodingStore, EfCodingStore>();
+        services.AddScoped<IObsStore, EfObsStore>();
         return services;
     }
 }

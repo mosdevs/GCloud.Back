@@ -23,6 +23,7 @@ public class GovCloudApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
+        builder.ConfigureTestServices(CoordinatedTestHost.Register);
         // Last source wins over appsettings, user secrets, and the process environment,
         // so readiness tests stay fail-closed even when this machine has Development secrets.
         builder.ConfigureAppConfiguration((_, config) =>

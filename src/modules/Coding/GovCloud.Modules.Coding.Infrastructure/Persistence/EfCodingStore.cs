@@ -524,7 +524,8 @@ internal sealed class EfCodingStore(
                 .AsNoTracking()
                 .AnyAsync(child => child.ParentId == nodeId, cancellationToken);
 
-            var decision = deleteNode(node, hasChildren);
+            var hasRaci = await db.RaciMatrices.AnyAsync(matrix => matrix.WbsNodeId == nodeId, cancellationToken);
+            var decision = deleteNode(node, hasChildren || hasRaci);
             if (decision.IsFailure)
             {
                 await RollbackAndClearAsync(transaction, cancellationToken);
@@ -626,6 +627,7 @@ internal sealed class EfCodingStore(
                 "ck_wbs_level_in_use" => CodingErrors.LevelInUse(),
                 "ck_wbs_parent_level" => CodingErrors.ParentLevelInvalid(),
                 "ck_wbs_active_level" => CodingErrors.LevelInactive(),
+                "ck_wbs_raci_in_use" => CodingErrors.NodeHasChildren(),
                 _ => default,
             };
             if (!string.IsNullOrEmpty(error.Code)) return true;

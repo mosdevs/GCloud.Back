@@ -1,0 +1,23 @@
+@baseUrl = https://localhost:5001
+@accessToken = REPLACE_WITH_LOCAL_USER_TOKEN
+@nodeId = REPLACE_WITH_EXISTING_WBS_NODE_ID
+
+### Read the decision matrix with an authorized human account
+GET {{baseUrl}}/api/v1/coding/wbs-nodes/{{nodeId}}/raci?decisionType=progress_report
+Authorization: Bearer {{accessToken}}
+
+### Replace every group; requires PlanProgress/Approve in this node's scope
+PUT {{baseUrl}}/api/v1/coding/wbs-nodes/{{nodeId}}/raci?decisionType=progress_report
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "responsibleRoleCodes": ["project_control.planning"],
+  "accountableRoleCodes": ["subproject_manager"],
+  "consultedRoleCodes": ["supervisor"],
+  "informedRoleCodes": ["program_manager"]
+}
+
+### Omit decisionType only for an activity-level WBS node
+GET {{baseUrl}}/api/v1/coding/wbs-nodes/{{nodeId}}/raci
+Authorization: Bearer {{accessToken}}

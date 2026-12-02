@@ -77,7 +77,7 @@ public static class CodingErrors
         new(NodeClassificationInvalidCode, "سطح طبقه‌بندی گره معتبر نیست.");
 
     public static Error NodeHasChildren() =>
-        new(NodeHasChildrenCode, "گره دارای زیرمجموعه است و قابل حذف نیست؛ در صورت نیاز غیرفعال کنید.");
+        new(NodeHasChildrenCode, "گره دارای زیرمجموعه یا پیوند مسئولیت است و قابل حذف نیست؛ در صورت نیاز غیرفعال کنید.");
 
     public static Error TreeDepthExceeded(int maxDepth) =>
         new(TreeDepthExceededCode, $"عمق درخت ساختار شکست نمی‌تواند بیش از {maxDepth} سطح باشد.");

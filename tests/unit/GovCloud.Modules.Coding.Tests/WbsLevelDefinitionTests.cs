@@ -97,6 +97,8 @@ public sealed class WbsLevelDefinitionTests
 
         Assert.Contains("## coding.wbs_level_definition", markdown, StringComparison.Ordinal);
         Assert.Contains("## coding.wbs_node", markdown, StringComparison.Ordinal);
+        Assert.Contains("## coding.raci_matrix", markdown, StringComparison.Ordinal);
+        Assert.Contains("کد نقش‌های مسئول اجرا", markdown, StringComparison.Ordinal);
         Assert.Contains("تعریف سطح ساختار شکست کار", markdown, StringComparison.Ordinal);
         Assert.Contains("گره ساختار شکست کار", markdown, StringComparison.Ordinal);
 

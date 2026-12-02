@@ -18,9 +18,21 @@ public sealed class CodingDbContext : GovCloudDbContext
 
     public DbSet<ObsUnit> ObsUnits => Set<ObsUnit>();
 
+    public DbSet<RaciMatrix> RaciMatrices => Set<RaciMatrix>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<RaciMatrix>(entity =>
+        {
+            entity.Ignore(matrix => matrix.ResponsibleRoleCodes);
+            entity.Ignore(matrix => matrix.AccountableRoleCodes);
+            entity.Ignore(matrix => matrix.ConsultedRoleCodes);
+            entity.Ignore(matrix => matrix.InformedRoleCodes);
+            entity.Property(matrix => matrix.DecisionType).HasMaxLength(64);
+            entity.HasOne<WbsNode>().WithMany().HasForeignKey(matrix => matrix.WbsNodeId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<ObsUnit>(entity =>
         {
@@ -72,6 +84,36 @@ public sealed class CodingDbContext : GovCloudDbContext
         });
 
         ApplyGovCloudConventions(modelBuilder);
+
+        modelBuilder.Entity<RaciMatrix>(entity =>
+        {
+            var roleComparer = new ValueComparer<List<string>>(
+                (left, right) => RoleListsEqual(left, right),
+                list => RoleListHash(list),
+                list => list == null ? new List<string>() : list.ToList());
+            foreach (var (field, column, comment) in new[]
+            {
+                ("_responsibleRoleCodes", "responsible_role_codes", "کد نقش‌های مسئول اجرا"),
+                ("_accountableRoleCodes", "accountable_role_codes", "کد نقش پاسخگو"),
+                ("_consultedRoleCodes", "consulted_role_codes", "کد نقش‌های مشورت‌شونده"),
+                ("_informedRoleCodes", "informed_role_codes", "کد نقش‌های مطلع"),
+            })
+            {
+                entity.Property<List<string>>(field).HasField(field).HasColumnName(column).HasColumnType("text[]")
+                    .IsRequired().HasComment(comment).Metadata.SetValueComparer(roleComparer);
+            }
+
+            entity.HasIndex(matrix => new { matrix.WbsNodeId, matrix.DecisionType })
+                .IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_raci_matrix_node_decision");
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_raci_decision_type", "decision_type = '' OR decision_type ~ '^[a-z][a-z0-9_.]{0,63}$'");
+                table.HasCheckConstraint("ck_raci_responsible_roles", "coding.raci_roles_valid(responsible_role_codes, 1, 32)");
+                table.HasCheckConstraint("ck_raci_accountable_roles", "coding.raci_roles_valid(accountable_role_codes, 0, 1)");
+                table.HasCheckConstraint("ck_raci_consulted_roles", "coding.raci_roles_valid(consulted_role_codes, 0, 32)");
+                table.HasCheckConstraint("ck_raci_informed_roles", "coding.raci_roles_valid(informed_role_codes, 0, 32)");
+            });
+        });
 
         modelBuilder.Entity<ObsUnit>(entity =>
         {
@@ -158,6 +200,23 @@ public sealed class CodingDbContext : GovCloudDbContext
         }
 
         return left.SequenceEqual(right);
+    }
+
+    private static bool RoleListsEqual(List<string>? left, List<string>? right) =>
+        ReferenceEquals(left, right) || (left is not null && right is not null && left.SequenceEqual(right));
+
+    private static int RoleListHash(List<string>? list)
+    {
+        var hash = new HashCode();
+        if (list is not null)
+        {
+            foreach (var code in list)
+            {
+                hash.Add(code, StringComparer.Ordinal);
+            }
+        }
+
+        return hash.ToHashCode();
     }
 
     private static int GuidListHash(List<Guid>? list)

@@ -17,6 +17,25 @@
 | `title` | character varying(250) | عنوان واحد |
 | `title_normalized` | character varying(250) | عنوان نرمال‌شده واحد |
 
+## coding.raci_matrix
+
+ماتریس مسئولیت فعالیت و نوع تصمیم
+
+| ستون | نوع | توضیح |
+| --- | --- | --- |
+| `accountable_role_codes` | text[] | کد نقش پاسخگو |
+| `business_code` | text | کد معنادار کسب‌وکار |
+| `consulted_role_codes` | text[] | کد نقش‌های مشورت‌شونده |
+| `created_at` | timestamp with time zone | زمان ایجاد |
+| `created_by` | uuid | ایجادکننده |
+| `decision_type` | character varying(64) | کد نوع تصمیم؛ خالی برای خود فعالیت |
+| `deleted_at` | timestamp with time zone | زمان حذف منطقی |
+| `deleted_by` | uuid | حذف‌کننده |
+| `id` | uuid | شناسه داخلی |
+| `informed_role_codes` | text[] | کد نقش‌های مطلع |
+| `responsible_role_codes` | text[] | کد نقش‌های مسئول اجرا |
+| `wbs_node_id` | uuid | شناسه گره ساختار شکست کار |
+
 ## coding.wbs_level_definition
 
 تعریف سطح ساختار شکست کار

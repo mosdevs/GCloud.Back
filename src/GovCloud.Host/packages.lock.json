@@ -144,7 +144,11 @@
         }
       },
       "govcloud.modules.coding.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "GovCloud.Modules.Identity.Contracts": "[1.0.0, )",
+          "GovCloud.SharedKernel": "[1.0.0, )"
+        }
       },
       "govcloud.modules.coding.domain": {
         "type": "Project",

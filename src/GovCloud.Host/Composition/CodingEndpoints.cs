@@ -130,7 +130,56 @@ internal static class CodingEndpoints
         units.MapPost("/", CreateUnitAsync).WithName("CreateObsUnit").Produces<ObsUnitView>(StatusCodes.Status201Created);
         units.MapPut("/{unitId:guid}", UpdateUnitAsync).WithName("UpdateObsUnit").Produces<ObsUnitView>();
         units.MapDelete("/{unitId:guid}", DeleteUnitAsync).WithName("DeleteObsUnit").Produces(StatusCodes.Status204NoContent);
+
+        var raci = nodes.MapGroup("/{nodeId:guid}/raci").WithTags("ماتریس مسئولیت");
+        raci.MapGet("/", GetRaciAsync)
+            .WithName("GetRaciMatrix")
+            .WithSummary("دریافت ماتریس مسئولیت فعالیت یا تصمیم")
+            .WithDescription("نوع تصمیم خالی برای فعالیت است. نبود پاسخگو نیاز به نقش ثابت گردش کار را مشخص می‌کند.")
+            .Produces<RaciMatrixView>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        raci.MapPut("/", PutRaciAsync)
+            .WithName("PutRaciMatrix")
+            .WithSummary("ثبت یا جایگزینی ماتریس مسئولیت")
+            .WithDescription("چهار گروه نقش مسئول، پاسخگو، مشاور و مطلع را در محدوده مجاز به‌صورت اتمیک ثبت می‌کند.")
+            .Produces<RaciMatrixView>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return endpoints;
+    }
+
+    private static async Task<IResult> GetRaciAsync(Guid nodeId, string? decisionType,
+        ICurrentUser currentUser, HttpContext httpContext, RequestTrace requestTrace,
+        RaciService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.GetAsync(actor!, nodeId, decisionType, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
+    }
+
+    private static async Task<IResult> PutRaciAsync(Guid nodeId, string? decisionType, RaciRoles request,
+        ICurrentUser currentUser, HttpContext httpContext, RequestTrace requestTrace,
+        RaciService service, CancellationToken cancellationToken)
+    {
+        if (!TryBuildActor(currentUser, httpContext, requestTrace, out var actor))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await service.PutAsync(actor!, nodeId, decisionType, request, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
     }
 
     private static async Task<IResult> ListUnitsAsync(bool? includeInactive, ICurrentUser currentUser, HttpContext httpContext,

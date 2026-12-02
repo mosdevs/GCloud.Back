@@ -99,6 +99,98 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GovCloud.Modules.Coding.Domain.RaciMatrix", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasComment("شناسه داخلی");
+
+                    b.Property<string>("BusinessCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("business_code")
+                        .HasComment("کد معنادار کسب‌وکار");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasComment("زمان ایجاد");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by")
+                        .HasComment("ایجادکننده");
+
+                    b.Property<string>("DecisionType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("decision_type")
+                        .HasComment("کد نوع تصمیم؛ خالی برای خود فعالیت");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at")
+                        .HasComment("زمان حذف منطقی");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by")
+                        .HasComment("حذف‌کننده");
+
+                    b.Property<Guid>("WbsNodeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wbs_node_id")
+                        .HasComment("شناسه گره ساختار شکست کار");
+
+                    b.PrimitiveCollection<List<string>>("_accountableRoleCodes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("accountable_role_codes")
+                        .HasComment("کد نقش پاسخگو");
+
+                    b.PrimitiveCollection<List<string>>("_consultedRoleCodes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("consulted_role_codes")
+                        .HasComment("کد نقش‌های مشورت‌شونده");
+
+                    b.PrimitiveCollection<List<string>>("_informedRoleCodes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("informed_role_codes")
+                        .HasComment("کد نقش‌های مطلع");
+
+                    b.PrimitiveCollection<List<string>>("_responsibleRoleCodes")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("responsible_role_codes")
+                        .HasComment("کد نقش‌های مسئول اجرا");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WbsNodeId", "DecisionType")
+                        .IsUnique()
+                        .HasDatabaseName("ux_raci_matrix_node_decision")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("raci_matrix", "coding", t =>
+                        {
+                            t.HasComment("ماتریس مسئولیت فعالیت و نوع تصمیم");
+
+                            t.HasCheckConstraint("ck_raci_accountable_roles", "coding.raci_roles_valid(accountable_role_codes, 0, 1)");
+
+                            t.HasCheckConstraint("ck_raci_consulted_roles", "coding.raci_roles_valid(consulted_role_codes, 0, 32)");
+
+                            t.HasCheckConstraint("ck_raci_decision_type", "decision_type = '' OR decision_type ~ '^[a-z][a-z0-9_.]{0,63}$'");
+
+                            t.HasCheckConstraint("ck_raci_informed_roles", "coding.raci_roles_valid(informed_role_codes, 0, 32)");
+
+                            t.HasCheckConstraint("ck_raci_responsible_roles", "coding.raci_roles_valid(responsible_role_codes, 1, 32)");
+                        });
+                });
+
             modelBuilder.Entity("GovCloud.Modules.Coding.Domain.WbsLevelDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -322,6 +414,15 @@ namespace GovCloud.Modules.Coding.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GovCloud.Modules.Coding.Domain.RaciMatrix", b =>
+                {
+                    b.HasOne("GovCloud.Modules.Coding.Domain.WbsNode", null)
+                        .WithMany()
+                        .HasForeignKey("WbsNodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GovCloud.Modules.Coding.Domain.WbsNode", b =>

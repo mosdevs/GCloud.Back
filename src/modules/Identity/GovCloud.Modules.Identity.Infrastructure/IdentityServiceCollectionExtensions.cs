@@ -41,6 +41,7 @@ public static class IdentityServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddScoped<ILocalAccountBySubjectQuery, UnconfiguredLocalAccountBySubjectQuery>();
+            services.AddScoped<IRaciRoleCatalog, UnconfiguredRaciRoleCatalog>();
             return services;
         }
 
@@ -52,6 +53,7 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<ILocalAccountBySubjectQuery, LocalAccountBySubjectQuery>();
         services.AddScoped<IContractorInvitationGracePolicy, ConfiguredContractorInvitationGracePolicy>();
         services.AddScoped<IRoleDefinitionByCodeQuery, RoleDefinitionByCodeQuery>();
+        services.AddScoped<IRaciRoleCatalog, RaciRoleCatalog>();
         services.AddScoped<IContractorInvitationStore, EfContractorInvitationStore>();
         services.AddScoped<IContractorInvitationService, ContractorInvitationService>();
         services.AddScoped<IUserAccountDeactivationStore, EfUserAccountDeactivationStore>();

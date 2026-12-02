@@ -55,6 +55,7 @@ public sealed class KeycloakSecurityLiveFixture : IAsyncLifetime
             // Bound the disposable JVM; Keycloak's default heap scales to the entire Docker VM otherwise.
             .WithEnvironment("JAVA_OPTS_KC_HEAP", "-Xms64m -Xmx512m")
             .WithEnvironment("JAVA_OPTS_APPEND", "-XX:ActiveProcessorCount=2")
+            .WithEnvironment("KC_LOG_LEVEL_ORG_KEYCLOAK_PROTOCOL_OIDC_MAPPERS_AMRPROTOCOLMAPPER", "debug")
             .WithEnvironment("KC_HTTP_ENABLED", "false")
             .WithEnvironment("KC_HTTPS_CERTIFICATE_FILE", "/opt/keycloak/conf/test.crt")
             .WithEnvironment("KC_HTTPS_CERTIFICATE_KEY_FILE", "/opt/keycloak/conf/test.key")
@@ -262,7 +263,9 @@ public sealed class KeycloakSecurityLiveTests(KeycloakSecurityLiveFixture fixtur
             });
             Assert.True(validation.IsValid, "The real issuer-signed access token failed validation.");
             Assert.Equal(userId, validation.ClaimsIdentity.FindFirst("sub")?.Value);
-            Assert.True(MfaTokenEvidence.HasPasswordAndOtp(new ClaimsPrincipal(validation.ClaimsIdentity)), "Signed AMR did not attest both password and OTP.");
+            var amrValues = validation.ClaimsIdentity.FindAll("amr").Select(claim => claim.Value).ToArray();
+            Assert.True(MfaTokenEvidence.HasPasswordAndOtp(new ClaimsPrincipal(validation.ClaimsIdentity)),
+                $"Signed AMR did not attest both password and OTP. AMR values: [{string.Join(",", amrValues)}].");
         }
 
         await GrantAdminRolesAsync(admin, "view-events");

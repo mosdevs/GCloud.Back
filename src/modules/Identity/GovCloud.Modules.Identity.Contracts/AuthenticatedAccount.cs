@@ -10,4 +10,9 @@ public sealed record AuthenticatedAccount(
     AccountKindDto Kind,
     IReadOnlyList<RoleAssignmentView> Roles,
     bool MfaRequired = false,
-    bool AuditorMissionActive = false);
+    bool AuditorMissionActive = false)
+{
+    public IReadOnlyList<AuthorizationPolicyGrant>? PolicyGrants { get; init; }
+    public bool MfaSatisfied { get; init; }
+    public bool CanReadGlobalAudit { get; init; }
+}

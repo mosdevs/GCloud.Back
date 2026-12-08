@@ -10,7 +10,7 @@ namespace GovCloud.Modules.Identity.Infrastructure;
 
 internal sealed class KeycloakAdminSecurityEventSource(HttpClient http, IOptions<KeycloakAdminOptions> options) : IKeycloakSecurityEventSource
 {
-    internal static bool IsSupportedType(string? type) => type is "LOGIN_ERROR" or "USER_DISABLED_BY_TEMPORARY_LOCKOUT" or "USER_DISABLED_BY_PERMANENT_LOCKOUT";
+    internal static bool IsSupportedType(string? type) => type is "LOGIN_ERROR" or "LOGOUT" or "LOGOUT_ERROR" or "USER_DISABLED_BY_TEMPORARY_LOCKOUT" or "USER_DISABLED_BY_PERMANENT_LOCKOUT";
 
     public async Task<IReadOnlyList<KeycloakSecurityEvent>> ReadAsync(KeycloakSecurityEventCursor cursor, CancellationToken cancellationToken)
     {
@@ -24,7 +24,7 @@ internal sealed class KeycloakAdminSecurityEventSource(HttpClient http, IOptions
         var path = $"/admin/realms/{Uri.EscapeDataString(cursor.Realm)}/events"
             + $"?dateFrom={cursor.FromMilliseconds.ToString(CultureInfo.InvariantCulture)}&dateTo={cursor.ToMilliseconds.ToString(CultureInfo.InvariantCulture)}"
             + $"&first={cursor.Offset.ToString(CultureInfo.InvariantCulture)}&max={IKeycloakSecurityEventSource.PageSize}&direction=asc"
-            + "&type=LOGIN_ERROR&type=USER_DISABLED_BY_TEMPORARY_LOCKOUT&type=USER_DISABLED_BY_PERMANENT_LOCKOUT";
+            + "&type=LOGIN_ERROR&type=LOGOUT&type=LOGOUT_ERROR&type=USER_DISABLED_BY_TEMPORARY_LOCKOUT&type=USER_DISABLED_BY_PERMANENT_LOCKOUT";
         using var request = new HttpRequestMessage(HttpMethod.Get, KeycloakAdminHttp.Endpoint(settings, path));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await http.SendAsync(request, cancellationToken);

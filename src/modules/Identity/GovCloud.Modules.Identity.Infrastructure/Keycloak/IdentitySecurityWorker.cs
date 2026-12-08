@@ -21,6 +21,7 @@ internal sealed class IdentitySecurityWorker(IServiceScopeFactory scopes, IOptio
 
             await using var scope = scopes.CreateAsyncScope();
             await RunAsync(() => scope.ServiceProvider.GetRequiredService<KeycloakRevocationProcessor>().ProcessDueAsync(stoppingToken), "session-revocation", stoppingToken);
+            await RunAsync(() => scope.ServiceProvider.GetRequiredService<Persistence.NpgsqlSingleSessionRevocation>().ProcessDueAsync(stoppingToken), "single-session-revocation", stoppingToken);
             await RunAsync(() => scope.ServiceProvider.GetRequiredService<KeycloakSecurityEventImporter>().ImportAsync(stoppingToken), "security-event-import", stoppingToken);
             await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
         }

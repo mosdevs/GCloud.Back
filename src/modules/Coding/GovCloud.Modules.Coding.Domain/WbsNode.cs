@@ -15,6 +15,23 @@ public sealed class WbsNode : Entity
 {
     public const int MaxTitleLength = 250;
     public const int MaxCodeLength = 100;
+    public const int MaxDescriptionLength = 4000;
+    public const int MaxLabelLength = 100;
+
+    [ColumnDescription("شرح جزء")]
+    public string? Description { get; private set; }
+
+    [ColumnDescription("هدف جزء")]
+    public string? Objective { get; private set; }
+
+    [ColumnDescription("محدوده جزء")]
+    public string? ScopeDescription { get; private set; }
+
+    [ColumnDescription("نوع اعلامی پروژه یا جزء")]
+    public string? ProjectType { get; private set; }
+
+    [ColumnDescription("وضعیت اجرای اعلامی")]
+    public string? ExecutionStatus { get; private set; }
 
     [ColumnDescription("شناسه برنامه کلان")]
     public Guid ProgramId { get; private set; }
@@ -101,7 +118,12 @@ public sealed class WbsNode : Entity
         decimal weight,
         int sortOrder,
         DataClassification classification,
-        Guid responsibleUnitId)
+        Guid responsibleUnitId,
+        string? description = null,
+        string? objective = null,
+        string? scopeDescription = null,
+        string? projectType = null,
+        string? executionStatus = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(level);
@@ -170,6 +192,12 @@ public sealed class WbsNode : Entity
             return Result.Failure<WbsNode>(CodingErrors.NodeClassificationInvalid());
         }
 
+        var metadata = ValidateMetadata(description, objective, scopeDescription, projectType, executionStatus);
+        if (metadata.IsFailure)
+        {
+            return Result.Failure<WbsNode>(metadata.Error);
+        }
+
         var identity = NewIdentity(clock, trimmedCode);
         if (identity.IsFailure)
         {
@@ -199,7 +227,14 @@ public sealed class WbsNode : Entity
                 weight,
                 sortOrder,
                 classification,
-                responsibleUnitId));
+                responsibleUnitId)
+            {
+                Description = Clean(description),
+                Objective = Clean(objective),
+                ScopeDescription = Clean(scopeDescription),
+                ProjectType = Clean(projectType),
+                ExecutionStatus = Clean(executionStatus),
+            });
     }
 
     public Result UpdateDetails(
@@ -208,7 +243,12 @@ public sealed class WbsNode : Entity
         int sortOrder,
         DataClassification classification,
         bool isActive,
-        Guid responsibleUnitId)
+        Guid responsibleUnitId,
+        string? description = null,
+        string? objective = null,
+        string? scopeDescription = null,
+        string? projectType = null,
+        string? executionStatus = null)
     {
         if (IsDeleted)
         {
@@ -241,6 +281,17 @@ public sealed class WbsNode : Entity
             return Result.Failure(CodingErrors.NodeClassificationInvalid());
         }
 
+        var metadata = ValidateMetadata(description, objective, scopeDescription, projectType, executionStatus);
+        if (metadata.IsFailure)
+        {
+            return metadata;
+        }
+
+        Description = Clean(description);
+        Objective = Clean(objective);
+        ScopeDescription = Clean(scopeDescription);
+        ProjectType = Clean(projectType);
+        ExecutionStatus = Clean(executionStatus);
         Title = trimmedTitle;
         TitleNormalized = PersianTextNormalization.Normalize(trimmedTitle);
         Weight = weight;
@@ -259,6 +310,24 @@ public sealed class WbsNode : Entity
         }
 
         IsActive = false;
+        return Result.Success();
+    }
+
+    private static string? Clean(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : PersianTextNormalization.Normalize(value.Trim());
+
+    private static Result ValidateMetadata(params string?[] values)
+    {
+        for (var index = 0; index < values.Length; index++)
+        {
+            var value = values[index];
+            var maxLength = index < 3 ? MaxDescriptionLength : MaxLabelLength;
+            if (value is not null && (value.Length > maxLength || value.Any(char.IsControl)))
+            {
+                return Result.Failure(CodingErrors.NodeMetadataInvalid());
+            }
+        }
+
         return Result.Success();
     }
 

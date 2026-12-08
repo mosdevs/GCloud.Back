@@ -7,6 +7,8 @@ public static class AuditActions
 {
     public const string LoginSuccess = "auth.login.success";
     public const string LoginFailure = "auth.login.failure";
+    public const string LogoutSuccess = "auth.logout.success";
+    public const string LogoutFailure = "auth.logout.failure";
     public const string ConfidentialView = "record.view.confidential";
     public const string Change = "record.change";
     public const string Approve = "workflow.approve";

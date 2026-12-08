@@ -28,6 +28,7 @@ public sealed class IdentityModuleMigrations : IModuleMigrations
             var clock = new SystemClock();
             await IdentityRoleSeeder.EnsureDefaultsAsync(context, clock, cancellationToken);
             await IdentityPermissionSeeder.EnsureDefaultsAsync(context, clock, cancellationToken);
+            await IdentityPolicySeeder.EnsureDefaultsAsync(context, clock, cancellationToken);
         });
     }
 }

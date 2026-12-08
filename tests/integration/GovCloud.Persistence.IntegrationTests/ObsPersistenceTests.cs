@@ -178,7 +178,8 @@ public sealed class ObsPersistenceTests(PersistencePostgresFixture fixture)
         var scope = subproject ?? program ?? Guid.NewGuid();
         var subject = new AuthorizationSubject(user, AccountKindDto.Human, true,
             [new RoleAssignmentView(Guid.NewGuid(), Guid.NewGuid(), role, role != WellKnownRoleCodes.SystemAdministrator,
-                subproject.HasValue ? ScopeKindDto.Subproject : ScopeKindDto.Program, [scope], true)]);
+                subproject.HasValue ? ScopeKindDto.Subproject : ScopeKindDto.Program, [scope], true)])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true };
         return new(subject, new RlsSessionContext(user, subproject.HasValue ? [subproject.Value] : [], "normal",
             allowedPrograms: program.HasValue ? [program.Value] : []), null, null);
     }

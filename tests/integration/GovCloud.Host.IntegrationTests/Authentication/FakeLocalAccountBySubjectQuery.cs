@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using GovCloud.Modules.Identity.Application;
+using GovCloud.Modules.Identity.Application.Authorization;
 
 namespace GovCloud.Host.IntegrationTests.Authentication;
 
@@ -11,7 +12,11 @@ internal sealed class FakeLocalAccountBySubjectQuery : ILocalAccountBySubjectQue
     private Exception? _throwOnFind;
 
     public void Set(string subject, LocalAccountLookup lookup) =>
-        _accounts[subject] = lookup;
+        _accounts[subject] = lookup.Account is null || lookup.Account.PolicyGrants is not null ? lookup
+            : LocalAccountLookup.Active(lookup.Account with
+            {
+                PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(),
+            });
 
     public void ThrowOnceOnFind(Exception exception) =>
         _throwOnFind = exception;

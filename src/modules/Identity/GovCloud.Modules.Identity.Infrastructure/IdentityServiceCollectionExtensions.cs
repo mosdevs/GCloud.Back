@@ -32,7 +32,7 @@ public static class IdentityServiceCollectionExtensions
             .Bind(configuration.GetSection(LdapIntegrationOptions.SectionName));
         AddDirectorySync(services, configuration);
 
-        // In-memory matrix. Registered even when the Identity database is not configured.
+        // Pure evaluator of the request's trusted DB policy snapshot. Missing store/policy grants nothing.
         services.AddSingleton<IAuthorizationDecision, AuthorizationDecisionService>();
         services.AddSingleton<ConfidentialViewAccess>();
         services.AddSingleton<LoginAudit>();
@@ -54,6 +54,9 @@ public static class IdentityServiceCollectionExtensions
         services.AddScoped<IContractorInvitationGracePolicy, ConfiguredContractorInvitationGracePolicy>();
         services.AddScoped<IRoleDefinitionByCodeQuery, RoleDefinitionByCodeQuery>();
         services.AddScoped<IRaciRoleCatalog, RaciRoleCatalog>();
+        services.AddScoped<IIdentityPolicyService, EfIdentityPolicyService>();
+        services.AddIdentityAccountLifecycle();
+        services.AddScoped(provider => new NpgsqlSingleSessionRevocation(connectionString, provider.GetRequiredService<IIdentityProviderAccounts>(), provider.GetRequiredService<GovCloud.Modules.Audit.Contracts.IAuditEventWriter>(), provider.GetRequiredService<GovCloud.SharedKernel.Time.IClock>()));
         services.AddScoped<IContractorInvitationStore, EfContractorInvitationStore>();
         services.AddScoped<IContractorInvitationService, ContractorInvitationService>();
         services.AddScoped<IUserAccountDeactivationStore, EfUserAccountDeactivationStore>();

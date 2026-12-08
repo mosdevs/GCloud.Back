@@ -74,7 +74,7 @@ internal sealed class EfUserAccountDeactivationStore(
                 return Result.Failure(CommonErrors.AlreadyDeleted());
             }
 
-            if (!string.Equals(locked.Status, nameof(AccountStatus.Active), StringComparison.Ordinal))
+            if (locked.Status is not (nameof(AccountStatus.Active) or nameof(AccountStatus.Suspended)))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 completed = true;

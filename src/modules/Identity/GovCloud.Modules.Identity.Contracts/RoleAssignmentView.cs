@@ -7,4 +7,5 @@ public sealed record RoleAssignmentView(
     bool RequiresExplicitScope,
     ScopeKindDto ScopeKind,
     IReadOnlyList<Guid> ScopeIds,
-    bool GrantsDetailedDataAccess);
+    bool GrantsDetailedDataAccess,
+    long Version = 1);

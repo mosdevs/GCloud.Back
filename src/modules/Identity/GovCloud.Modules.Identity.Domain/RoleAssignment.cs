@@ -28,6 +28,9 @@ public sealed class RoleAssignment : Entity
     [ColumnDescription("نوع محدوده")]
     public ScopeKind ScopeKind { get; private set; }
 
+    [ColumnDescription("نسخه خوش بینانه تخصیص محدوده")]
+    public long Version { get; private set; } = 1;
+
     [ColumnDescription("شناسه‌های محدوده")]
     public IReadOnlyList<Guid> ScopeIds => _scopeIds;
 
@@ -105,6 +108,19 @@ public sealed class RoleAssignment : Entity
         GrantsDetailedDataAccess
         && ScopeKind == kind
         && _scopeIds.Contains(scopeId);
+
+    public Result ChangeScopes(RoleDefinition role, ScopeKind kind, IEnumerable<Guid> scopeIds)
+    {
+        var normalized = NormalizeScopes(scopeIds);
+        var validation = ValidateScopeKind(role, kind, normalized);
+        if (validation.IsFailure) return validation;
+        if (IsDeleted || role.Id != RoleDefinitionId) return Result.Failure(IdentityErrors.InvalidScopeKindForRole());
+        ScopeKind = kind;
+        _scopeIds.Clear();
+        _scopeIds.AddRange(normalized);
+        Version = checked(Version + 1);
+        return Result.Success();
+    }
 
     internal static Result ValidateScopeKind(
         RoleDefinition role,

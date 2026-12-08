@@ -10,7 +10,8 @@ public interface IWbsNodeService
         Guid? subprojectId = null,
         Guid? parentId = null,
         bool includeInactive = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null);
 
     Task<Result<WbsNodeView>> GetByIdAsync(
         CodingActorContext actor,

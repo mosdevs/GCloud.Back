@@ -160,9 +160,75 @@ public sealed class CodingEndpointsTests
         Assert.True(paths.TryGetProperty("/api/v1/coding/wbs-nodes", out _));
     }
 
+    [Fact]
+    public async Task Node_api_roundtrips_metadata_and_rejects_invalid_query_or_metadata()
+    {
+        using var baseFactory = new AuthenticationApiFactory();
+        var store = new HostFakeCodingStore(new SystemClock());
+        using var factory = baseFactory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<ICodingStore>();
+            services.AddSingleton<ICodingStore>(store);
+        }));
+        var program = Guid.NewGuid();
+        var subproject = Guid.NewGuid();
+        baseFactory.Accounts.Set("metadata-planner", LocalAccountLookup.Active(new AuthenticatedAccount(
+            Guid.NewGuid(), "metadata-planner", "برنامه ریز", AccountKindDto.Human,
+            [new(Guid.NewGuid(), Guid.NewGuid(), WellKnownRoleCodes.ProjectControlPlanning, true,
+                ScopeKindDto.Subproject, [subproject], true)])));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", baseFactory.Keys.Mint("metadata-planner"));
+        var request = new
+        {
+            businessCode = "CV1-API",
+            levelId = WbsLevelCatalog.ProgramLevelId,
+            programId = program,
+            subprojectId = subproject,
+            title = "کلان پروژه",
+            weight = 1,
+            sortOrder = 0,
+            classificationCode = "normal",
+            responsibleUnitId = Guid.NewGuid(),
+            description = "شرح",
+            objective = "هدف",
+            scopeDescription = "محدوده",
+            projectType = "زيرساخت",
+            executionStatus = "در حال اجرا",
+        };
+        using var response = await client.PostAsJsonAsync("/api/v1/coding/wbs-nodes", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var node = (await response.Content.ReadFromJsonAsync<WbsNodeView>())!;
+        Assert.Equal("شرح", node.Description);
+        Assert.Equal("هدف", node.Objective);
+        Assert.Equal("محدوده", node.ScopeDescription);
+        Assert.Equal("زیرساخت", node.ProjectType);
+        Assert.Equal("در حال اجرا", node.ExecutionStatus);
+        using var get = await client.GetAsync($"/api/v1/coding/wbs-nodes/{node.Id}");
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+        Assert.Equal(node, await get.Content.ReadFromJsonAsync<WbsNodeView>());
+        Assert.NotNull(store.LastAudit);
+        Assert.Contains(store.LastAudit.Changes, field => field.Name == "execution_status");
+
+        foreach (var invalid in new[] { "limit=0", "limit=201", "offset=-1", "sortBy=unknown", "levelId=" + Guid.Empty })
+        {
+            using var bad = await client.GetAsync("/api/v1/coding/wbs-nodes?" + invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+            using var problem = JsonDocument.Parse(await bad.Content.ReadAsStringAsync());
+            Assert.Contains("معتبر نیست", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+        using var invalidMetadata = await client.PostAsJsonAsync("/api/v1/coding/wbs-nodes", request with { description = new string('ش', 4001) });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidMetadata.StatusCode);
+        using var filtered = await client.GetAsync("/api/v1/coding/wbs-nodes?search=CV1&projectType=type&executionStatus=status&sortBy=code&descending=true&offset=3&limit=2");
+        Assert.Equal(HttpStatusCode.OK, filtered.StatusCode);
+        Assert.Equal(new WbsNodeQuery("CV1", "type", "status", SortBy: "code", Descending: true, Offset: 3, Limit: 2), store.LastQuery);
+    }
+
     private sealed class HostFakeCodingStore : ICodingStore
     {
         private readonly List<WbsLevelDefinition> _levels = [];
+        private readonly List<WbsNode> _nodes = [];
+        public WbsNodeQuery? LastQuery { get; private set; }
+        public Modules.Audit.Contracts.AuditEventDraft? LastAudit { get; private set; }
         public RlsSessionContext? LastSession { get; private set; }
 
         public HostFakeCodingStore(IClock clock)
@@ -213,9 +279,11 @@ public sealed class CodingEndpointsTests
             Guid? subprojectId,
             Guid? parentId,
             bool includeInactive,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null)
         {
             LastSession = rlsSession;
+            LastQuery = queryOptions;
             return Task.FromResult<IReadOnlyList<WbsNode>>([]);
         }
 
@@ -224,7 +292,7 @@ public sealed class CodingEndpointsTests
             Guid nodeId,
             Func<WbsNode, Modules.Audit.Contracts.AuditEventDraft?> buildConfidentialViewAudit,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Success<WbsNode?>(null));
+            Task.FromResult(Result.Success(_nodes.SingleOrDefault(n => n.Id == nodeId)));
 
         public Task<Result<WbsNode>> CommitCreateNodeAsync(
             RlsSessionContext rlsSession,
@@ -232,8 +300,18 @@ public sealed class CodingEndpointsTests
             Guid? parentId,
             Func<WbsLevelDefinition, WbsNode?, WbsLevelDefinition?, int, int, Result<WbsNode>> buildNode,
             Func<WbsNode, Modules.Audit.Contracts.AuditEventDraft> buildAudit,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Failure<WbsNode>(CodingErrors.StoreUnavailable()));
+            CancellationToken cancellationToken = default)
+        {
+            var level = _levels.Single(l => l.Id == levelId);
+            var parent = _nodes.SingleOrDefault(n => n.Id == parentId);
+            var result = buildNode(level, parent, parent is null ? null : _levels.Single(l => l.Id == parent.LevelId), 0, 0);
+            if (result.IsSuccess)
+            {
+                _nodes.Add(result.Value);
+                LastAudit = buildAudit(result.Value);
+            }
+            return Task.FromResult(result);
+        }
 
         public Task<Result<WbsNode>> CommitUpdateNodeAsync(
             RlsSessionContext rlsSession,

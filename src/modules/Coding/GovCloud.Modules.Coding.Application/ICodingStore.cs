@@ -38,7 +38,8 @@ public interface ICodingStore
         Guid? subprojectId,
         Guid? parentId,
         bool includeInactive,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null);
 
     Task<Result<WbsNode?>> FindNodeByIdAsync(
         RlsSessionContext rlsSession,

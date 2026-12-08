@@ -21,6 +21,8 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
+    public DbSet<AuthorizationPolicyRule> AuthorizationPolicies => Set<AuthorizationPolicyRule>();
+
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
 
     public DbSet<ContractorInvitation> ContractorInvitations => Set<ContractorInvitation>();
@@ -37,6 +39,8 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
         modelBuilder.Entity<UserAccount>(entity =>
         {
+            entity.Property(account => account.DisplayName).IsConcurrencyToken();
+            entity.Property(account => account.Status).IsConcurrencyToken();
             entity.HasIndex(account => account.KeycloakSubjectId).IsUnique();
             entity.HasIndex(account => account.BusinessCode).IsUnique();
             entity.HasMany(account => account.Assignments)
@@ -48,9 +52,21 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
         modelBuilder.Entity<RoleDefinition>(entity =>
         {
+            entity.Property(role => role.Version).IsConcurrencyToken();
             entity.HasIndex(role => role.BusinessCode).IsUnique();
             entity.Ignore(role => role.Code);
             entity.Ignore(role => role.AllowedScopeKinds);
+        });
+
+        modelBuilder.Entity<AuthorizationPolicyRule>(entity =>
+        {
+            entity.HasIndex(rule => new { rule.RoleDefinitionId, rule.ResourceType, rule.Action }).IsUnique().HasFilter("deleted_at IS NULL");
+            entity.HasOne<RoleDefinition>().WithMany().HasForeignKey(rule => rule.RoleDefinitionId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("ck_policy_resource_action", "resource_type BETWEEN 1 AND 10 AND action BETWEEN 1 AND 7");
+                table.HasCheckConstraint("ck_policy_own_result", "NOT requires_own_result OR (resource_type = 7 AND action = 1)");
+            });
         });
 
         modelBuilder.Entity<PermissionDefinition>(entity =>
@@ -79,7 +95,8 @@ public sealed class IdentityDbContext : GovCloudDbContext
 
         modelBuilder.Entity<RoleAssignment>(entity =>
         {
-            entity.HasIndex(assignment => new { assignment.UserAccountId, assignment.RoleDefinitionId }).IsUnique();
+            entity.Property(assignment => assignment.Version).IsConcurrencyToken();
+            entity.HasIndex(assignment => new { assignment.UserAccountId, assignment.RoleDefinitionId }).IsUnique().HasFilter("deleted_at IS NULL");
 
             entity.Ignore(assignment => assignment.GrantsDetailedDataAccess);
             entity.Ignore(assignment => assignment.ScopeIds);

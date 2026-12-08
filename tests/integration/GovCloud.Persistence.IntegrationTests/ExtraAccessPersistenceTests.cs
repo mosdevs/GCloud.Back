@@ -67,7 +67,8 @@ public sealed class ExtraAccessPersistenceTests(PersistencePostgresFixture fixtu
         Assert.Single(grants);
         Assert.Single(missions);
         var duringTime = Instant.FromUtc(At.AddDays(1).UtcDateTime);
-        var subject = AuthorizationSubjectComposer.Compose(loaded, grants, missions, duringTime);
+        var subject = AuthorizationSubjectComposer.Compose(loaded, grants, missions, duringTime) with
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray() };
         var costA = new AuthorizationResource(
             AuthorizationResourceType.CostPayment,
             Guid.NewGuid(),
@@ -80,12 +81,14 @@ public sealed class ExtraAccessPersistenceTests(PersistencePostgresFixture fixtu
         Assert.Equal(AuthorizationDecision.Allow, decisions.Authorize(subject, AuthorizationAction.ViewFinancialFields, costA));
         Assert.True(AuditorRlsSession.IsEffective(subject));
 
-        var afterGrant = AuthorizationSubjectComposer.Compose(loaded, grants, missions, grantUntil);
+        var afterGrant = AuthorizationSubjectComposer.Compose(loaded, grants, missions, grantUntil) with
+        { PolicyGrants = subject.PolicyGrants };
         Assert.Equal(AuthorizationDecision.Allow, decisions.Authorize(afterGrant, AuthorizationAction.View, costA));
         Assert.Equal(AuthorizationDecision.Denied, decisions.Authorize(afterGrant, AuthorizationAction.ViewFinancialFields, costA));
         Assert.True(AuditorRlsSession.IsEffective(afterGrant));
 
-        var afterMission = AuthorizationSubjectComposer.Compose(loaded, grants, missions, missionUntil);
+        var afterMission = AuthorizationSubjectComposer.Compose(loaded, grants, missions, missionUntil) with
+        { PolicyGrants = subject.PolicyGrants };
         Assert.False(afterMission.AuditorMissionActive);
         Assert.Equal(AuthorizationDecision.Denied, decisions.Authorize(afterMission, AuthorizationAction.View, costA));
         Assert.False(AuditorRlsSession.IsEffective(afterMission));

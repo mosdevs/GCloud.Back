@@ -14,7 +14,8 @@ internal sealed class NpgsqlKeycloakRevocationQueue(string connectionString) : I
         command.CommandText = """
             INSERT INTO identity.keycloak_revocation (user_account_id, subject, attempt_count, next_attempt_at)
             VALUES (@id, @subject, 0, clock_timestamp())
-            ON CONFLICT (user_account_id) DO UPDATE SET completed_at = NULL, next_attempt_at = clock_timestamp()
+            ON CONFLICT (user_account_id) DO UPDATE SET completed_at = NULL, next_attempt_at = clock_timestamp(),
+                attempt_count = identity.keycloak_revocation.attempt_count + 1
             """;
         Add(command, "id", accountId);
         Add(command, "subject", subject);
@@ -28,11 +29,11 @@ internal sealed class NpgsqlKeycloakRevocationQueue(string connectionString) : I
         await using var command = new NpgsqlCommand("""
             WITH due AS (
                 SELECT user_account_id FROM identity.keycloak_revocation
-                WHERE completed_at IS NULL AND next_attempt_at <= @now
+                WHERE completed_at IS NULL AND next_attempt_at <= @now AND attempt_count < 2147483647
                 ORDER BY next_attempt_at LIMIT 20 FOR UPDATE SKIP LOCKED
             )
             UPDATE identity.keycloak_revocation q
-            SET attempt_count = LEAST(q.attempt_count + 1, 1000000), next_attempt_at = @lease
+            SET attempt_count = q.attempt_count + 1, next_attempt_at = @lease
             FROM due WHERE q.user_account_id = due.user_account_id
             RETURNING q.user_account_id, q.subject, q.attempt_count
             """, connection);
@@ -53,6 +54,31 @@ internal sealed class NpgsqlKeycloakRevocationQueue(string connectionString) : I
 
     public Task RetryAsync(KeycloakRevocationJob job, Instant nextAttempt, CancellationToken cancellationToken) =>
         UpdateAsync(job, nextAttempt, cancellationToken);
+
+    public async Task<IAsyncDisposable?> AcquireLeaseAsync(KeycloakRevocationJob job, CancellationToken cancellationToken)
+    {
+        var connection = new NpgsqlConnection(connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@account, 814))", connection, transaction);
+            command.Parameters.AddWithValue("account", job.UserAccountId.ToString());
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            command.CommandText = "SELECT EXISTS(SELECT 1 FROM identity.keycloak_revocation WHERE user_account_id = @id AND attempt_count = @attempt AND completed_at IS NULL)";
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("id", job.UserAccountId);
+            command.Parameters.AddWithValue("attempt", job.AttemptCount);
+            if ((bool)(await command.ExecuteScalarAsync(cancellationToken))!) return connection;
+            await connection.DisposeAsync();
+            return null;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
 
     private async Task UpdateAsync(KeycloakRevocationJob job, Instant? nextAttempt, CancellationToken cancellationToken)
     {

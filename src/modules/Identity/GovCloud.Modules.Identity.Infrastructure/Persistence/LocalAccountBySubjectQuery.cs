@@ -46,11 +46,28 @@ internal sealed class LocalAccountBySubjectQuery(
                 .Where(mission => mission.UserAccountId == account.Id)
                 .ToListAsync(cancellationToken);
             var composedSubject = AuthorizationSubjectComposer.Compose(account, grants, missions, (clock ?? new SystemClock()).UtcNow);
+            var roleIds = composedSubject.Assignments.Select(a => a.RoleDefinitionId).ToArray();
+            var policies = await (from policy in dbContext.AuthorizationPolicies
+                                  join role in dbContext.RoleDefinitions on policy.RoleDefinitionId equals role.Id
+                                  where roleIds.Contains(role.Id) && role.IsActive
+                                  select new GovCloud.Modules.Identity.Contracts.AuthorizationPolicyGrant(
+                                      role.BusinessCode,
+                                      (GovCloud.Modules.Identity.Contracts.AuthorizationResourceType)policy.ResourceType,
+                                      (GovCloud.Modules.Identity.Contracts.AuthorizationAction)policy.Action,
+                                      role.RequiresExplicitScope, policy.RequiresOwnResult, role.OwnerProgramId))
+                .ToArrayAsync(cancellationToken);
             return LocalAccountLookup.Active(lookup.Account with
             {
                 Roles = composedSubject.Assignments,
                 AuditorMissionActive = composedSubject.AuditorMissionActive,
-                MfaRequired = MfaRequirement.AccountRequiresMfa(account.Kind, composedSubject.Assignments.Select(role => role.RoleCode)),
+                PolicyGrants = policies,
+                MfaRequired = MfaRequirement.AccountRequiresMfa(account.Kind, composedSubject.Assignments.Select(role => role.RoleCode))
+                    || (account.Kind == AccountKind.Human && (account.CanReadGlobalAudit || composedSubject.Assignments.Any(a => a.RoleCode == WellKnownRoleCodes.SystemAdministrator)
+                        || policies.Any(p => p.Action is GovCloud.Modules.Identity.Contracts.AuthorizationAction.Approve
+                            or GovCloud.Modules.Identity.Contracts.AuthorizationAction.ManageAccounts
+                            or GovCloud.Modules.Identity.Contracts.AuthorizationAction.Export
+                            or GovCloud.Modules.Identity.Contracts.AuthorizationAction.ExportConfidential
+                            or GovCloud.Modules.Identity.Contracts.AuthorizationAction.ViewFinancialFields))),
             });
         }
         catch (OperationCanceledException)

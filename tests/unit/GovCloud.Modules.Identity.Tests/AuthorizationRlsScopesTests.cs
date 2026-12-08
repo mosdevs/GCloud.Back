@@ -34,5 +34,6 @@ public sealed class AuthorizationRlsScopesTests
 
     private static AuthorizationSubject Subject(string role, ScopeKindDto kind, Guid scope) =>
         new(Guid.NewGuid(), AccountKindDto.Human, true,
-            [new RoleAssignmentView(Guid.NewGuid(), Guid.NewGuid(), role, kind != ScopeKindDto.Program, kind, [scope], true)]);
+            [new RoleAssignmentView(Guid.NewGuid(), Guid.NewGuid(), role, kind != ScopeKindDto.Program, kind, [scope], true)])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray() };
 }

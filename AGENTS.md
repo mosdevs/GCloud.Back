@@ -18,7 +18,7 @@ Security, correctness, and data integrity MUST NEVER be sacrificed for speed or 
 
 Sources of truth, in order:
 
-1. **`requirements.pdf`** — product and non-functional requirements to satisfy.
+1. **`ElzamatSanad.docx`** — active product and non-functional requirements supplied by the user on 2026-12-07; SHA-256 `439b44f3baa9fffdc39b94dd79f25c2f17e548f5d40ca77241241941a9d3ebcd`. `requirements.pdf` references below identify historical requirements only; that file is absent. Existing quality/security gates remain mandatory. `ChangingV1Pieces.md` bounds this revision to previously completed pieces through P082.
 2. **`plan.md`** — approved backend implementation plan (architecture, staging, deferred ports, defaults for open questions). Between this file and `plan.md`, **`plan.md` wins for product scope, sequencing, and design choices**.
 3. **This file (`AGENTS.md`)** — how the agent writes, verifies, secures, and reports work.
 

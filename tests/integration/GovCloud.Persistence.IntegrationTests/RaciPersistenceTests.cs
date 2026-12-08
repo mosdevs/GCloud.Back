@@ -230,7 +230,7 @@ public sealed class RaciPersistenceTests(PersistencePostgresFixture fixture)
         await using var db = Context(fixture.MigratorConnectionString);
         var level = await db.WbsLevels.SingleAsync(row => row.Id == WbsLevelCatalog.ProgramLevelId);
         var node = WbsNode.Create(new SystemClock(), ActorId, Guid.NewGuid().ToString("N"), level, null, null,
-            Guid.NewGuid(), Guid.NewGuid(), "گره آزمون ماتریس", 1m, 0, DataClassification.Normal, CodingTestUnits.UnitId).Value;
+            Guid.NewGuid(), Guid.NewGuid(), "گره آزمون ماتریس " + Guid.NewGuid().ToString("N"), 1m, 0, DataClassification.Normal, CodingTestUnits.UnitId).Value;
         db.WbsNodes.Add(node);
         await db.SaveChangesAsync();
         return node;

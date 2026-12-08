@@ -5,7 +5,7 @@ using GovCloud.SharedKernel.Classification;
 namespace GovCloud.Modules.Identity.Application.Authorization;
 
 /// <summary>
-/// Pure decision engine. The source of truth is <see cref="AuthorizationMatrix"/>, not RolePermission rows
+/// Pure decision engine. The source of truth is the request's trusted stored policy snapshot, not RolePermission rows
 /// and not JWT role claims. A starred assignment with an empty scope list grants nothing.
 /// P061 does not run here (no RLS / SET LOCAL). List and get classification filtering is
 /// <see cref="ClassifiedRecordAccess"/>; amount omission is <see cref="FinancialFieldAccess"/>.
@@ -45,7 +45,7 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
         var actionToMatch = confidentialExport ? AuthorizationAction.ExportConfidential : action;
 
         var assignments = subject.Assignments;
-        if (assignments is null || assignments.Count == 0)
+        if (assignments is null || assignments.Count == 0 || subject.PolicyGrants is null)
         {
             return confidentialExport
                 ? AuthorizationDecision.ConfidentialExportDenied
@@ -70,7 +70,14 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
                 continue;
             }
 
-            if (!AuthorizationMatrix.TryGet(assignment.RoleCode, resource.Type, actionToMatch, out var grant))
+            var matching = subject.PolicyGrants.Where(row => row.RoleCode == assignment.RoleCode
+                && row.ResourceType == resource.Type && row.Action == actionToMatch).Take(2).ToArray();
+            if (matching.Length != 1) continue;
+            var grant = matching[0];
+            if (!SpecialRoleAllows(subject, assignment.RoleCode, actionToMatch, resource.Type)
+                || (!RoleCatalog.Defaults.Any(role => role.Code == assignment.RoleCode) && !grant.OwnerProgramId.HasValue)
+                || (grant.OwnerProgramId.HasValue && grant.OwnerProgramId != resource.ProgramId)
+                || (grant.OwnerProgramId.HasValue && IsSensitive(actionToMatch) && !subject.MfaSatisfied))
             {
                 continue;
             }
@@ -122,7 +129,7 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
 
     private static bool ScopeAllows(
         RoleAssignmentView assignment,
-        AuthorizationGrant grant,
+        AuthorizationPolicyGrant grant,
         AuthorizationResource resource)
     {
         if (assignment.RequiresExplicitScope != grant.RequiresExplicitScope)
@@ -181,4 +188,21 @@ public sealed class AuthorizationDecisionService : IAuthorizationDecision
         resource.OwnerAccountId is Guid owner
         && owner != Guid.Empty
         && owner == subject.UserAccountId;
+
+    private static bool IsSensitive(AuthorizationAction action) => action is AuthorizationAction.Approve
+        or AuthorizationAction.ManageAccounts or AuthorizationAction.ViewFinancialFields
+        or AuthorizationAction.Export or AuthorizationAction.ExportConfidential;
+
+    private static bool SpecialRoleAllows(AuthorizationSubject subject, string role, AuthorizationAction action, AuthorizationResourceType type)
+    {
+        if (role == WellKnownRoleCodes.Auditor) return action == AuthorizationAction.View;
+        if (role == WellKnownRoleCodes.SystemAdministrator) return type is AuthorizationResourceType.UsersAndConfiguration or AuthorizationResourceType.AuditLog;
+        if (role == WellKnownRoleCodes.MachineAccount) return action is AuthorizationAction.View or AuthorizationAction.Register
+            && type is not (AuthorizationResourceType.StrategicDashboard or AuthorizationResourceType.UsersAndConfiguration or AuthorizationResourceType.AuditLog or AuthorizationResourceType.ContractorEvaluation);
+
+        // A custom role cannot be used as a second identity to escape a special account boundary.
+        return RoleCatalog.Defaults.Any(r => r.Code == role)
+            || !subject.Assignments.Any(a => a.RoleCode is WellKnownRoleCodes.SystemAdministrator or WellKnownRoleCodes.Auditor
+                or WellKnownRoleCodes.MachineAccount or WellKnownRoleCodes.ContractorUser);
+    }
 }

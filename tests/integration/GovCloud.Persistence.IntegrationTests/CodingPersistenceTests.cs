@@ -109,7 +109,8 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                             ScopeKindDto.Program,
                             [programId],
                             GrantsDetailedDataAccess: true),
-                    ]),
+                    ])
+                { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true },
                 new RlsSessionContext(SysAdminId, [], DataClassification.NormalCode),
                 "198.51.100.20",
                 "trace-coding-level");
@@ -133,7 +134,8 @@ public sealed class CodingPersistenceTests(PersistencePostgresFixture fixture)
                             ScopeKindDto.Subproject,
                             [subprojectId],
                             GrantsDetailedDataAccess: true),
-                    ]),
+                    ])
+                { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true },
                 new RlsSessionContext(PlannerId, [subprojectId], DataClassification.InternalCode),
                 "198.51.100.21",
                 "trace-coding-node");

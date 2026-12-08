@@ -195,7 +195,10 @@ public sealed class ClassificationAccessTests
         Assert.True(registered.IsSuccess);
         var assigned = registered.Value.AssignRole(_clock, ActorId, _roles[roleCode], scopeKind, scopeIds);
         Assert.True(assigned.IsSuccess);
-        var subject = AuthorizationSubject.FromAccount(UserAccountMapper.ToAuthenticatedAccount(registered.Value));
+        var subject = AuthorizationSubject.FromAccount(UserAccountMapper.ToAuthenticatedAccount(registered.Value)) with
+        {
+            PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(),
+        };
         if (string.Equals(roleCode, WellKnownRoleCodes.Auditor, StringComparison.Ordinal))
         {
             // Amount omission is separate from the mission window. This auditor is inside the window.

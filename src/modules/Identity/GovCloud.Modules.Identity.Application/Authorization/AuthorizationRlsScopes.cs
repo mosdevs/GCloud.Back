@@ -1,10 +1,11 @@
 using GovCloud.Modules.Identity.Contracts;
+using GovCloud.Modules.Identity.Domain;
 
 namespace GovCloud.Modules.Identity.Application.Authorization;
 
 public sealed record AuthorizationRlsScopes(IReadOnlyList<Guid> Subprojects, IReadOnlyList<Guid> Programs)
 {
-    /// <summary>Only scopes with an effective matrix grant become database settings. Contract IDs are never subproject IDs.</summary>
+    /// <summary>Only scopes with an effective stored policy grant become database settings. Contract IDs are never subproject IDs.</summary>
     public static AuthorizationRlsScopes ForProjectResource(AuthorizationSubject subject, IAuthorizationDecision decisions, AuthorizationResourceType resourceType)
     {
         ArgumentNullException.ThrowIfNull(subject);
@@ -18,6 +19,12 @@ public sealed record AuthorizationRlsScopes(IReadOnlyList<Guid> Subprojects, IRe
                 continue;
             }
 
+            if (!RoleCatalog.Defaults.Any(role => role.Code == assignment.RoleCode)
+                && subject.Assignments.Any(role => PolicyDelegation.IsSpecialRole(role.RoleCode)))
+            {
+                continue;
+            }
+
             var singleAssignment = subject with { Assignments = [assignment] };
             foreach (var id in assignment.ScopeIds)
             {
@@ -27,7 +34,8 @@ public sealed record AuthorizationRlsScopes(IReadOnlyList<Guid> Subprojects, IRe
                 }
 
                 var resource = new AuthorizationResource(resourceType, Guid.Empty,
-                    ProgramId: assignment.ScopeKind == ScopeKindDto.Program ? id : null,
+                    ProgramId: assignment.ScopeKind == ScopeKindDto.Program ? id
+                        : subject.PolicyGrants?.FirstOrDefault(g => g.RoleCode == assignment.RoleCode)?.OwnerProgramId,
                     SubprojectId: assignment.ScopeKind == ScopeKindDto.Subproject ? id : null);
                 if (!decisions.Authorize(singleAssignment, AuthorizationAction.View, resource).IsAllowed
                     && !decisions.Authorize(singleAssignment, AuthorizationAction.Register, resource).IsAllowed

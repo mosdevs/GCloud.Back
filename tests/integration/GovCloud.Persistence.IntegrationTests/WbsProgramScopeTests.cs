@@ -113,7 +113,8 @@ public sealed class WbsProgramScopeTests(PersistencePostgresFixture fixture)
         var service = new WbsLevelService(store, new AuthorizationDecisionService(), clock);
         var subject = new AuthorizationSubject(user, AccountKindDto.Human, true,
             [new RoleAssignmentView(Guid.NewGuid(), Guid.NewGuid(), WellKnownRoleCodes.SystemAdministrator,
-                false, ScopeKindDto.Program, [program], true)]);
+                false, ScopeKindDto.Program, [program], true)])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true };
         var actor = new CodingActorContext(subject, new RlsSessionContext(user, [], "normal"), null, null);
         var result = await service.DeleteAsync(actor, level.Id);
         Assert.True(result.IsFailure);

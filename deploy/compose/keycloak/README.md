@@ -14,6 +14,20 @@ Development Keycloak imports the **govcloud** realm from `import/govcloud-realm.
 
 Business roles and authorization remain in the local identity schema (piece **P051**), not in Keycloak realm roles beyond defaults.
 
+## Independent identity and lifecycle correction (CV1, through P082)
+
+The dedicated realm is the application's independent credential provider (ADR 0015); no LDAP, identity federation or organizational SSO is required. Existing subjects and local IDs are preserved. Passwords, OTP secrets, recovery tokens and raw session IDs are never accepted by profile APIs or returned by account/session DTOs.
+
+With the Identity database and verified admin adapter configured, `/api/v1/identity/programs/{programId}/accounts` exposes scoped management of local profiles/status. Creation provisions a disabled Keycloak user and disabled local record without roles; it enables local admission only after both persist and provider enable/logout succeeds. Partial provisioning leaves disabled rows for operator reconciliation. Do not delete orphan users automatically. Management lists contain accounts created by the manager plus self; direct detail additionally permits targets whose complete scope resolves under that manager. Contract-scoped administration remains denied until the deferred Contracts ownership adapter exists.
+
+Suspended/disabled accounts fail the next local JWT lookup even if external logout is pending. The durable revocation queue retries external logout. Reactivation revokes old provider sessions before local activation and does not restore expired scopes. All human JWTs validate their signed `sid` against active provider sessions when `Identity:KeycloakAdmin:Enabled=true`; provider failure or missing sid rejects authentication. Without that adapter, session/recovery APIs return unavailable and no remote logout guarantee is claimed. Token/session checks use bounded responses and disable HTTP redirects.
+
+Use the authenticated provider account console at `/realms/govcloud/account/` for password change and self session controls. Public password reset remains off. An authorized MFA-protected local administrator can request `POST .../accounts/{id}/recovery`; Keycloak sends a standard UPDATE_PASSWORD action email with 300 second expiry. Configure the realm SMTP transport from secrets using the approved environment procedure before using recovery; SMTP success and completion are not established by HTTP 202. The API accepts neither a password nor a redirect URL. Recovery first revokes sessions; the link does not reactivate a suspended/disabled local account or remove required OTP. Recovery initiation is limited to five requests per local actor per minute.
+
+`GET .../accounts/{id}/sessions` and `DELETE .../sessions/{handle}` support self or permitted administrators, using opaque owner-bound handles. The same unknown outcome covers unrelated and missing handles. Successful provider logout and LOGOUT_ERROR are imported by the existing durable security inbox as separate audit actions, preserving source occurrence time in the summary. Administrative session revocation is a separate event; expiry is never presented as explicit logout. The existing audit checkpoint and replay protections still apply.
+
+Backup includes the Keycloak database (credentials, MFA and sessions), the Identity database (status/scopes/policy, audit and revocation checkpoints), and approved encrypted configuration secrets. Keep their restoration point consistent; restoring Identity alone does not restore provider credentials. The existing backup exercise is not new proof of PITR/RPO/RTO or live recovery completion.
+
 The import explicitly defines every client scope it references. `basic` supplies the real user `sub` and session `auth_time`; `profile`, `email`, `web-origins`, and `acr` retain the standard Keycloak claims. `roles` maps resolved realm/client roles and their audiences, and is attached only to the identity admin client. An explicit `clientScopes` import does not fill in undeclared built-in scopes automatically.
 
 ## Security defaults in the imported realm (SEC-02)
@@ -118,3 +132,5 @@ Use `-ShowToken` only when you need the raw JWT for debugging.
 ## Admin console
 
 Bootstrap admin credentials come from `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` in `.env` (Development only). Console: http://127.0.0.1:8080/ (master realm admin).
+
+Individual-session DELETE returns HTTP 202 (`pending`) after atomically recording the request audit and `identity.single_session_revocation` job. The security worker retries only the selected session; provider/audit failure leaves durable work pending, and an already absent session completes idempotently. The completion audit and completed marker commit together. Include this technical queue in Identity backups. Profile/status/recovery and session revocation serialize their scope check with role assignments using the same account advisory lock.

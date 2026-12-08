@@ -4,6 +4,7 @@ using GovCloud.Modules.Coding.Application;
 using GovCloud.Modules.Coding.Domain;
 using GovCloud.SharedKernel.Persistence.Rls;
 using GovCloud.SharedKernel.Results;
+using GovCloud.SharedKernel.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -218,9 +219,15 @@ internal sealed class EfCodingStore(
         Guid? subprojectId,
         Guid? parentId,
         bool includeInactive,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null)
     {
         ArgumentNullException.ThrowIfNull(rlsSession);
+        var options = queryOptions ?? new WbsNodeQuery();
+        if (options.Validate().IsFailure)
+        {
+            throw new ArgumentException("Invalid bounded WBS query.", nameof(queryOptions));
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.ReadCommitted,
@@ -246,9 +253,45 @@ internal sealed class EfCodingStore(
                 query = query.Where(node => node.IsActive);
             }
 
-            var rows = await query
-                .OrderBy(node => node.SortOrder)
-                .ThenBy(node => node.BusinessCode)
+            var search = PersianTextNormalization.Normalize(options.Search?.Trim() ?? string.Empty);
+            if (search.Length > 0)
+            {
+                query = query.Where(node => node.TitleNormalized.Contains(search) || node.BusinessCode.Contains(search));
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.ProjectType))
+            {
+                var type = PersianTextNormalization.Normalize(options.ProjectType.Trim());
+                query = query.Where(node => node.ProjectType == type);
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.ExecutionStatus))
+            {
+                var status = PersianTextNormalization.Normalize(options.ExecutionStatus.Trim());
+                query = query.Where(node => node.ExecutionStatus == status);
+            }
+
+            if (options.LevelId.HasValue)
+            {
+                query = query.Where(node => node.LevelId == options.LevelId.Value);
+            }
+
+            if (options.ResponsibleUnitId.HasValue)
+            {
+                query = query.Where(node => node.ResponsibleUnitId == options.ResponsibleUnitId.Value);
+            }
+
+            var ordered = (options.SortBy, options.Descending) switch
+            {
+                ("title", false) => query.OrderBy(node => node.TitleNormalized),
+                ("title", true) => query.OrderByDescending(node => node.TitleNormalized),
+                ("code", false) => query.OrderBy(node => node.BusinessCode),
+                ("code", true) => query.OrderByDescending(node => node.BusinessCode),
+                (_, true) => query.OrderByDescending(node => node.SortOrder),
+                _ => query.OrderBy(node => node.SortOrder),
+            };
+            var rows = await ordered.ThenBy(node => node.Id)
+                .Skip(options.Offset).Take(options.Limit)
                 .ToListAsync(cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
@@ -403,6 +446,11 @@ internal sealed class EfCodingStore(
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
             await RollbackAndClearAsync(transaction, cancellationToken);
+            if (IsUniqueViolation(exception, "ux_wbs_node_parent_title"))
+            {
+                return Result.Failure<WbsNode>(CodingErrors.NodeDuplicateTitle());
+            }
+
             if (IsUniqueViolation(exception, "ux_wbs_node_business_code"))
             {
                 return Result.Failure<WbsNode>(CodingErrors.NodeDuplicateCode());
@@ -475,6 +523,11 @@ internal sealed class EfCodingStore(
         catch (Exception exception) when (exception is DbUpdateException or PostgresException)
         {
             await RollbackAndClearAsync(transaction, cancellationToken);
+            if (IsUniqueViolation(exception, "ux_wbs_node_parent_title"))
+            {
+                return Result.Failure<WbsNode>(CodingErrors.NodeDuplicateTitle());
+            }
+
             if (TryMapLevelReferenceViolation(exception, out var invalidReference))
             {
                 return Result.Failure<WbsNode>(invalidReference);
@@ -575,6 +628,7 @@ internal sealed class EfCodingStore(
             .FromSql(
                 $"""
                  SELECT id, program_id, subproject_id, parent_id, level_id, responsible_unit_id, title, title_normalized,
+                        description, objective, scope_description, project_type, execution_status,
                         weight, sort_order, classification_code, is_active,
                         business_code, created_at, created_by, deleted_at, deleted_by
                  FROM coding.wbs_node

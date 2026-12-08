@@ -15,4 +15,9 @@ public sealed record WbsNodeView(
     int SortOrder,
     string ClassificationCode,
     bool IsActive,
-    Guid ResponsibleUnitId);
+    Guid ResponsibleUnitId,
+    string? Description = null,
+    string? Objective = null,
+    string? ScopeDescription = null,
+    string? ProjectType = null,
+    string? ExecutionStatus = null);

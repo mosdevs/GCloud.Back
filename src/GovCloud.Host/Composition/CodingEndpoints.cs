@@ -81,7 +81,8 @@ internal static class CodingEndpoints
         nodes.MapGet("/", ListNodesAsync)
             .WithName("ListWbsNodes")
             .WithSummary("فهرست گره‌های ساختار شکست کار")
-            .WithDescription("گره‌های ساختار شکست کار را در محدوده مجاز کاربر و سطح طبقه‌بندی برمی‌گرداند.")
+            .WithDescription("فیلتر عنوان/کد، نوع، وضعیت اجرا، سطح و مسئول؛ sortBy=order/title/code؛ offset=0..100000 و limit=1..200 (پیش‌فرض 100). ترتیب دارای شناسه پایدار است و فیلترها در محدوده RLS اعمال می‌شوند.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .Produces<IReadOnlyList<WbsNodeView>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
@@ -107,7 +108,8 @@ internal static class CodingEndpoints
         nodes.MapPut("/{nodeId:guid}", UpdateNodeAsync)
             .WithName("UpdateWbsNode")
             .WithSummary("به‌روزرسانی گره ساختار شکست کار")
-            .WithDescription("عنوان، وزن، ترتیب، سطح طبقه‌بندی و وضعیت فعال گره را به‌روزرسانی می‌کند.")
+            .WithDescription("عنوان، مشخصات توصیفی، نوع و وضعیت اجرا، وزن، ترتیب، طبقه‌بندی و وضعیت فعال مستقل گره را با ممیزی به‌روزرسانی می‌کند.")
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces<WbsNodeView>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -351,8 +353,17 @@ internal static class CodingEndpoints
 
     private static async Task<IResult> ListNodesAsync(
         [FromQuery] Guid? subprojectId,
+        [FromQuery] string? search,
+        [FromQuery] string? projectType,
+        [FromQuery] string? executionStatus,
+        [FromQuery] Guid? levelId,
+        [FromQuery] Guid? responsibleUnitId,
+        [FromQuery] string? sortBy,
+        [FromQuery] bool? descending,
+        [FromQuery] int? offset,
+        [FromQuery] int? limit,
         [FromQuery] Guid? parentId,
-        [FromQuery] bool includeInactive,
+        [FromQuery] bool? includeInactive,
         ICurrentUser currentUser,
         HttpContext httpContext,
         RequestTrace requestTrace,
@@ -364,7 +375,9 @@ internal static class CodingEndpoints
             return Results.Unauthorized();
         }
 
-        var result = await service.ListAsync(actor!, subprojectId, parentId, includeInactive, cancellationToken);
+        var query = new WbsNodeQuery(search, projectType, executionStatus, levelId, responsibleUnitId,
+            sortBy ?? "order", descending ?? false, offset ?? 0, limit ?? 100);
+        var result = await service.ListAsync(actor!, subprojectId, parentId, includeInactive ?? false, cancellationToken, query);
         return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
     }
 
@@ -411,7 +424,12 @@ internal static class CodingEndpoints
                 request.Weight,
                 request.SortOrder,
                 request.ClassificationCode ?? DataClassification.NormalCode,
-                request.ResponsibleUnitId),
+                request.ResponsibleUnitId,
+                request.Description,
+                request.Objective,
+                request.ScopeDescription,
+                request.ProjectType,
+                request.ExecutionStatus),
             cancellationToken);
 
         return result.IsSuccess
@@ -443,7 +461,12 @@ internal static class CodingEndpoints
                 request.SortOrder,
                 request.ClassificationCode ?? DataClassification.NormalCode,
                 request.IsActive,
-                request.ResponsibleUnitId),
+                request.ResponsibleUnitId,
+                request.Description,
+                request.Objective,
+                request.ScopeDescription,
+                request.ProjectType,
+                request.ExecutionStatus),
             cancellationToken);
 
         return result.IsSuccess ? Results.Ok(result.Value) : MapFailure(result.Error);
@@ -507,6 +530,7 @@ internal static class CodingEndpoints
                 Results.Problem(statusCode: StatusCodes.Status404NotFound, detail: error.Message),
             "coding.obs_in_use" or "coding.obs_duplicate_code" or CodingErrors.LevelDuplicateCodeCode
                 or CodingErrors.LevelDuplicateTitleCode
+                or CodingErrors.NodeDuplicateTitleCode
                 or CodingErrors.NodeDuplicateCodeCode
                 or CodingErrors.LevelInUseCode
                 or CodingErrors.NodeHasChildrenCode
@@ -543,7 +567,12 @@ internal sealed record CreateWbsNodeRequest(
     decimal Weight,
     int SortOrder,
     string? ClassificationCode,
-    Guid ResponsibleUnitId);
+    Guid ResponsibleUnitId,
+    string? Description = null,
+    string? Objective = null,
+    string? ScopeDescription = null,
+    string? ProjectType = null,
+    string? ExecutionStatus = null);
 
 internal sealed record UpdateWbsNodeRequest(
     string? Title,
@@ -551,4 +580,9 @@ internal sealed record UpdateWbsNodeRequest(
     int SortOrder,
     string? ClassificationCode,
     bool IsActive,
-    Guid ResponsibleUnitId);
+    Guid ResponsibleUnitId,
+    string? Description = null,
+    string? Objective = null,
+    string? ScopeDescription = null,
+    string? ProjectType = null,
+    string? ExecutionStatus = null);

@@ -59,6 +59,11 @@ public sealed class CodingDbContext : GovCloudDbContext
         modelBuilder.Entity<WbsNode>(entity =>
         {
             entity.Ignore(node => node.Classification);
+            entity.Property(node => node.Description).HasMaxLength(WbsNode.MaxDescriptionLength);
+            entity.Property(node => node.Objective).HasMaxLength(WbsNode.MaxDescriptionLength);
+            entity.Property(node => node.ScopeDescription).HasMaxLength(WbsNode.MaxDescriptionLength);
+            entity.Property(node => node.ProjectType).HasMaxLength(WbsNode.MaxLabelLength);
+            entity.Property(node => node.ExecutionStatus).HasMaxLength(WbsNode.MaxLabelLength);
 
             entity.Property(node => node.BusinessCode)
                 .HasMaxLength(WbsNode.MaxCodeLength);
@@ -155,6 +160,11 @@ public sealed class CodingDbContext : GovCloudDbContext
                 .IsUnique()
                 .HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_wbs_node_business_code");
+
+            entity.HasIndex(node => new { node.ParentId, node.TitleNormalized })
+                .IsUnique().AreNullsDistinct(false)
+                .HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_wbs_node_parent_title");
 
             entity.HasIndex(node => node.SubprojectId)
                 .HasDatabaseName("ix_wbs_node_subproject_id");

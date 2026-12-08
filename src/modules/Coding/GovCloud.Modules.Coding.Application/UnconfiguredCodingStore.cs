@@ -43,7 +43,8 @@ public sealed class UnconfiguredCodingStore : ICodingStore
         Guid? subprojectId,
         Guid? parentId,
         bool includeInactive,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null) =>
         Task.FromResult<IReadOnlyList<WbsNode>>([]);
 
     public Task<Result<WbsNode?>> FindNodeByIdAsync(

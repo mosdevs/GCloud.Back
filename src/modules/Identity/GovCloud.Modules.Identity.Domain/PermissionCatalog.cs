@@ -5,8 +5,8 @@ namespace GovCloud.Modules.Identity.Domain;
 
 /// <summary>
 /// Seed catalog for permission definitions and the P055 workflow.approve role link (plan stage 5).
-/// That link is who may ever approve, for MFA. It is not the resource matrix.
-/// P060 allow and deny uses AuthorizationMatrix in the Identity Application project and does not read these rows.
+/// The legacy link preserves the historical approver/MFA baseline; it is not the runtime policy.
+/// Decisions consume stored role/resource/action policies loaded for each request, and do not read these rows.
 /// </summary>
 public static class PermissionCatalog
 {

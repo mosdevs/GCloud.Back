@@ -67,14 +67,20 @@
 | `created_by` | uuid | ایجادکننده |
 | `deleted_at` | timestamp with time zone | زمان حذف منطقی |
 | `deleted_by` | uuid | حذف‌کننده |
+| `description` | character varying(4000) | شرح جزء |
+| `execution_status` | character varying(100) | وضعیت اجرای اعلامی |
 | `id` | uuid | شناسه داخلی |
 | `is_active` | boolean | وضعیت فعال |
 | `level_id` | uuid | شناسه سطح ساختار شکست |
+| `objective` | character varying(4000) | هدف جزء |
 | `parent_id` | uuid | شناسه گره والد |
 | `program_id` | uuid | شناسه برنامه کلان |
+| `project_type` | character varying(100) | نوع اعلامی پروژه یا جزء |
 | `responsible_unit_id` | uuid | شناسه واحد مسئول سازمانی |
+| `scope_description` | character varying(4000) | محدوده جزء |
 | `sort_order` | integer | ترتیب نمایش |
 | `subproject_id` | uuid | شناسه زیرپروژه |
 | `title` | character varying(250) | عنوان گره |
 | `title_normalized` | character varying(250) | عنوان نرمال‌شده گره |
 | `weight` | numeric(9,4) | وزن گره |
+

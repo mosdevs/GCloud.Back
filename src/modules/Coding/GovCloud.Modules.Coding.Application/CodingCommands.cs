@@ -32,7 +32,12 @@ public sealed record CreateWbsNodeCommand(
     decimal Weight,
     int SortOrder,
     string ClassificationCode,
-    Guid ResponsibleUnitId);
+    Guid ResponsibleUnitId,
+    string? Description = null,
+    string? Objective = null,
+    string? ScopeDescription = null,
+    string? ProjectType = null,
+    string? ExecutionStatus = null);
 
 public sealed record UpdateWbsNodeCommand(
     Guid NodeId,
@@ -41,4 +46,9 @@ public sealed record UpdateWbsNodeCommand(
     int SortOrder,
     string ClassificationCode,
     bool IsActive,
-    Guid ResponsibleUnitId);
+    Guid ResponsibleUnitId,
+    string? Description = null,
+    string? Objective = null,
+    string? ScopeDescription = null,
+    string? ProjectType = null,
+    string? ExecutionStatus = null);

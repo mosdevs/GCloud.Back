@@ -170,3 +170,7 @@ Extensions on the empty instance:
 `pg_stat_archiver`: `archived_count` 2, `failed_count` 0, `last_archived_wal` `000000010000000000000002`, `last_failed_wal` null.
 
 `docker ps` showed `5432/tcp` with no host address. `docker port gcloud-pitr-postgres-1` printed nothing. The container was then removed with `docker compose -f deploy/compose/compose.pitr.yaml down` (volumes `gcloud_pitr_postgres_data` and `gcloud_pitr_wal_archive` kept). Segments were not restored onto a second timeline. That replay is stage 26.
+
+## بازردیابی CV1-005 — مرجع جدید
+
+مرجع فعال `ElzamatSanad.docx` است. ظرفیت، MFA، قفل تلاش ناموفق، حد نگهداری ده‌سال، RPO/RTO و ASVS L2 موجود تصمیم‌های امن قبلی‌اند؛ سند جدید اعداد آن‌ها را عیناً تجویز نمی‌کند. تا تصویب سیاست جایگزین کاهش نمی‌یابند. جزئیات قانونی نگهداری/آرشیو/حذف در §۸-۱۰-۶/۷ همچنان نیازمند تعیین تکلیف کارفرماست. Keycloak داخلی طبق ADR0015 مستقل از LDAP/SSO است؛ realm و DB هویت هر دو باید پشتیبان داشته باشند. تمرین dump قبلی حفظ می‌شود و اثبات PITR/RPO/RTO نیست. `Integrations:Ldap` و اتصال SIEM کارفرما و runtime جانشینی موکول‌اند؛ وجود تنظیمات یا port به معنی اتصال واقعی نیست. راه‌اندازی آزمایشی و تغییر کد مجوز deploy یا بازیابی مخرب محیط عملیاتی نیست.

@@ -7,6 +7,7 @@ public sealed record KeycloakRevocationJob(Guid UserAccountId, string Subject, i
 public interface IKeycloakRevocationQueue
 {
     Task<IReadOnlyList<KeycloakRevocationJob>> ClaimDueAsync(Instant now, CancellationToken cancellationToken);
+    Task<IAsyncDisposable?> AcquireLeaseAsync(KeycloakRevocationJob job, CancellationToken cancellationToken);
     Task CompleteAsync(KeycloakRevocationJob job, CancellationToken cancellationToken);
     Task RetryAsync(KeycloakRevocationJob job, Instant nextAttempt, CancellationToken cancellationToken);
 }

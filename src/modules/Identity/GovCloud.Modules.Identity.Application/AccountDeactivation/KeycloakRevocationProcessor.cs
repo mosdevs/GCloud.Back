@@ -15,6 +15,8 @@ public sealed class KeycloakRevocationProcessor(
         {
             try
             {
+                await using var lease = await queue.AcquireLeaseAsync(job, cancellationToken);
+                if (lease is null) continue;
                 await revoker.RevokeAllSessionsAsync(job.Subject, cancellationToken);
                 await queue.CompleteAsync(job, cancellationToken);
             }

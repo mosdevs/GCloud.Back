@@ -9,6 +9,18 @@ public sealed class KeycloakRevocationProcessorTests
     private static readonly Instant Now = Instant.FromUnixTimeMilliseconds(1_795_000_000_000);
 
     [Fact]
+    public async Task Invalidated_lease_cannot_revoke_sessions_after_reactivation()
+    {
+        var queue = new Queue { LeaseAllowed = false };
+        var revoker = new Revoker();
+        await new KeycloakRevocationProcessor(queue, revoker, new FixedClock(Now), NullLogger<KeycloakRevocationProcessor>.Instance)
+            .ProcessDueAsync(CancellationToken.None);
+        Assert.Equal(0, revoker.Calls);
+        Assert.False(queue.Completed);
+        Assert.Equal(default, queue.Next);
+    }
+
+    [Fact]
     public async Task Failed_remote_logout_stays_pending_then_a_later_pass_completes_it()
     {
         var queue = new Queue();
@@ -38,6 +50,13 @@ public sealed class KeycloakRevocationProcessorTests
     {
         public bool Completed { get; private set; }
         public Instant Next { get; private set; }
+        public bool LeaseAllowed { get; set; } = true;
+        public Task<IAsyncDisposable?> AcquireLeaseAsync(KeycloakRevocationJob job, CancellationToken cancellationToken) =>
+            Task.FromResult<IAsyncDisposable?>(LeaseAllowed ? new Lease() : null);
+        private sealed class Lease : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
         public Task<IReadOnlyList<KeycloakRevocationJob>> ClaimDueAsync(Instant now, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<KeycloakRevocationJob>>([new(Guid.NewGuid(), "subject", 1)]);
         public Task CompleteAsync(KeycloakRevocationJob job, CancellationToken cancellationToken)

@@ -579,13 +579,20 @@ public sealed class AuthorizationDecisionTests
 
     private void AssertAllowed(AuthorizationSubject subject, AuthorizationAction action, AuthorizationResource resource)
     {
+        subject = WithSeed(subject);
         Assert.Equal(AuthorizationDecision.Allow, _decisions.Authorize(subject, action, resource));
     }
 
     private void AssertDenied(AuthorizationSubject subject, AuthorizationAction action, AuthorizationResource resource)
     {
+        subject = WithSeed(subject);
         Assert.Equal(AuthorizationDecision.Denied, _decisions.Authorize(subject, action, resource));
     }
+
+    private static AuthorizationSubject WithSeed(AuthorizationSubject subject) => subject with
+    {
+        PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(),
+    };
 
     private static AuthorizationResource Plan(Guid? programId, Guid? subprojectId, Guid? contractId) =>
         new(AuthorizationResourceType.PlanProgress, Guid.NewGuid(), programId, subprojectId, contractId);
@@ -614,7 +621,8 @@ public sealed class AuthorizationDecisionTests
             "kc-" + subject.UserAccountId.ToString("N"),
             "کاربر",
             subject.Kind,
-            subject.Assignments);
+            subject.Assignments)
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray() };
 
     private sealed class HintingUser(AuthenticatedAccount? account, bool authenticated, params string[] hints) : ICurrentUser
     {

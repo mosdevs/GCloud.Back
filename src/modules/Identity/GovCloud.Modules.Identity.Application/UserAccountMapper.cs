@@ -37,7 +37,8 @@ public static class UserAccountMapper
             account.DisplayName,
             (AccountKindDto)(int)account.Kind,
             roles,
-            MfaRequired: account.RequiresMfa());
+            MfaRequired: account.RequiresMfa())
+        { CanReadGlobalAudit = account.CanReadGlobalAudit };
     }
 
     public static RoleAssignmentView ToAssignmentView(RoleAssignment assignment)
@@ -51,7 +52,8 @@ public static class UserAccountMapper
             assignment.RequiresExplicitScope,
             (ScopeKindDto)(int)assignment.ScopeKind,
             assignment.ScopeIds,
-            assignment.GrantsDetailedDataAccess);
+            assignment.GrantsDetailedDataAccess,
+            assignment.Version);
     }
 
     public static RoleAssignmentView ToAssignmentView(AdditionalAccessGrant grant)

@@ -95,7 +95,8 @@ public sealed class ConfidentialViewAccessTests
                     ScopeKindDto.Program,
                     [ProgramId],
                     GrantsDetailedDataAccess: true),
-            ]);
+            ])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray() };
 
     private static AuthorizationResource Resource(string classification) =>
         new(

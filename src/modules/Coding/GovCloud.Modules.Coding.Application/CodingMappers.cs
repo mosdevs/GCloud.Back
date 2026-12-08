@@ -28,5 +28,10 @@ internal static class CodingMappers
             node.SortOrder,
             node.ClassificationCode,
             node.IsActive,
-            node.ResponsibleUnitId);
+            node.ResponsibleUnitId,
+            node.Description,
+            node.Objective,
+            node.ScopeDescription,
+            node.ProjectType,
+            node.ExecutionStatus);
 }

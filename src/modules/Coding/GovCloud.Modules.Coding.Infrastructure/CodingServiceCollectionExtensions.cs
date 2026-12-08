@@ -1,6 +1,7 @@
 using GovCloud.Modules.Coding.Application;
 using GovCloud.Modules.Coding.Contracts;
 using GovCloud.Modules.Coding.Infrastructure.Persistence;
+using GovCloud.Modules.Identity.Contracts;
 using GovCloud.SharedKernel.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -29,6 +30,7 @@ public static class CodingServiceCollectionExtensions
         services.AddScoped<RaciService>();
         services.AddScoped<IRaciCandidateQuery>(provider => provider.GetRequiredService<RaciService>());
 
+        services.TryAddScoped<IIdentityScopeOwnershipQuery, UnconfiguredScopeOwnershipQuery>();
         var connectionString = configuration.GetConnectionString("Primary");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -43,6 +45,7 @@ public static class CodingServiceCollectionExtensions
                 connectionString,
                 npgsql => npgsql.MigrationsAssembly(typeof(CodingModuleMigrations).Assembly.GetName().Name)));
 
+        services.Replace(ServiceDescriptor.Scoped<IIdentityScopeOwnershipQuery, CodingScopeOwnershipQuery>());
         services.AddScoped<ICodingStore, EfCodingStore>();
         services.AddScoped<IObsStore, EfObsStore>();
         services.AddScoped<IRaciStore, EfRaciStore>();

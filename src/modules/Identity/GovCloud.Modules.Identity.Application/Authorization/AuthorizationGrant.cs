@@ -13,6 +13,8 @@ public readonly record struct AuthorizationGrant(
     bool RequiresExplicitScope,
     bool RequiresOwnResult)
 {
+    public AuthorizationPolicyGrant ToPolicyGrant() => new(RoleCode, ResourceType, Action, RequiresExplicitScope, RequiresOwnResult);
+
     public string PermissionCode => Action switch
     {
         AuthorizationAction.View => WellKnownPermissionCodes.RecordView,

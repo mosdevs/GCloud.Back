@@ -24,6 +24,10 @@ public sealed class UserAccount : Entity
     [ColumnDescription("وضعیت حساب")]
     public AccountStatus Status { get; private set; }
 
+    /// <summary>Protected bootstrap capability. Scoped management APIs never accept or modify this flag.</summary>
+    [ColumnDescription("مجوز حفاظت شده خواندن ممیزی سراسری؛ فقط راه اندازی مصوب")]
+    public bool CanReadGlobalAudit { get; private set; }
+
     public IReadOnlyList<RoleAssignment> Assignments => _assignments;
 
     private UserAccount()
@@ -67,9 +71,14 @@ public sealed class UserAccount : Entity
             return Result.Failure<UserAccount>(CommonErrors.RequiredField(nameof(KeycloakSubjectId)));
         }
 
-        if (string.IsNullOrWhiteSpace(displayName))
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 200 || displayName.Any(char.IsControl))
         {
             return Result.Failure<UserAccount>(CommonErrors.RequiredField(nameof(DisplayName)));
+        }
+
+        if (businessCode.Trim().Length > 100 || businessCode.Any(char.IsControl) || !Enum.IsDefined(kind))
+        {
+            return Result.Failure<UserAccount>(CommonErrors.RequiredField(nameof(BusinessCode)));
         }
 
         var (id, createdAt) = identity.Value;
@@ -103,6 +112,44 @@ public sealed class UserAccount : Entity
         return Result.Success();
     }
 
+    public Result UpdateDisplayName(string displayName)
+    {
+        if (IsDeleted)
+        {
+            return Result.Failure(CommonErrors.AlreadyDeleted());
+        }
+
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 200 || displayName.Any(char.IsControl))
+        {
+            return Result.Failure(CommonErrors.RequiredField(nameof(DisplayName)));
+        }
+
+        DisplayName = displayName.Trim();
+        return Result.Success();
+    }
+
+    public Result Suspend()
+    {
+        if (IsDeleted || Status != AccountStatus.Active)
+        {
+            return Result.Failure(IdentityErrors.AccountDisabled());
+        }
+
+        Status = AccountStatus.Suspended;
+        return Result.Success();
+    }
+
+    public Result Reactivate()
+    {
+        if (IsDeleted || Status is not (AccountStatus.Disabled or AccountStatus.Suspended))
+        {
+            return Result.Failure(IdentityErrors.AccountDisabled());
+        }
+
+        Status = AccountStatus.Active;
+        return Result.Success();
+    }
+
     public Result AssignRole(
         IClock clock,
         Guid actorId,
@@ -114,7 +161,7 @@ public sealed class UserAccount : Entity
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(scopeIds);
 
-        if (IsDeleted || Status == AccountStatus.Disabled)
+        if (IsDeleted || Status != AccountStatus.Active)
         {
             return Result.Failure(IdentityErrors.AccountDisabled());
         }
@@ -144,7 +191,7 @@ public sealed class UserAccount : Entity
             return Result.Failure(IdentityErrors.MachineSubprojectSpan());
         }
 
-        if (_assignments.Any(existing => existing.RoleDefinitionId == assignment.Value.RoleDefinitionId))
+        if (_assignments.Any(existing => !existing.IsDeleted && existing.RoleDefinitionId == assignment.Value.RoleDefinitionId))
         {
             return Result.Failure(IdentityErrors.DuplicateRoleAssignment());
         }

@@ -15,6 +15,8 @@ public sealed class KeycloakSecurityEventTests
 
     [Theory]
     [InlineData("LOGIN_ERROR")]
+    [InlineData("LOGOUT")]
+    [InlineData("LOGOUT_ERROR")]
     [InlineData("USER_DISABLED_BY_TEMPORARY_LOCKOUT")]
     [InlineData("USER_DISABLED_BY_PERMANENT_LOCKOUT")]
     public void Only_safe_event_metadata_is_retained(string type)

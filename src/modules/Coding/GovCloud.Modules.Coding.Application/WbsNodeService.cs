@@ -22,7 +22,8 @@ public sealed class WbsNodeService(
         Guid? subprojectId = null,
         Guid? parentId = null,
         bool includeInactive = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
 
@@ -36,12 +37,20 @@ public sealed class WbsNodeService(
             ceiling = DataClassification.Normal;
         }
 
+        var query = queryOptions ?? new WbsNodeQuery();
+        var validation = query.Validate();
+        if (validation.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<WbsNodeView>>(validation.Error);
+        }
+
         var nodes = await store.ListNodesAsync(
             actor.RlsSession,
             subprojectId,
             parentId,
             includeInactive,
-            cancellationToken);
+            cancellationToken,
+            query);
 
         var visible = new List<WbsNodeView>(nodes.Count);
         foreach (var node in nodes)
@@ -174,7 +183,12 @@ public sealed class WbsNodeService(
                     command.Weight,
                     command.SortOrder,
                     classification,
-                    command.ResponsibleUnitId);
+                    command.ResponsibleUnitId,
+                    command.Description,
+                    command.Objective,
+                    command.ScopeDescription,
+                    command.ProjectType,
+                    command.ExecutionStatus);
                 if (created.IsFailure)
                 {
                     return created;
@@ -197,6 +211,11 @@ public sealed class WbsNodeService(
                     [
                         CodingAuditHelper.Field("business_code", null, node.BusinessCode, isConfidential),
                         CodingAuditHelper.Field("title", null, node.Title, isConfidential),
+                        CodingAuditHelper.Field("description", null, node.Description, isConfidential),
+                        CodingAuditHelper.Field("objective", null, node.Objective, isConfidential),
+                        CodingAuditHelper.Field("scope_description", null, node.ScopeDescription, isConfidential),
+                        CodingAuditHelper.Field("project_type", null, node.ProjectType, isConfidential),
+                        CodingAuditHelper.Field("execution_status", null, node.ExecutionStatus, isConfidential),
                         CodingAuditHelper.Field("responsible_unit_id", null, node.ResponsibleUnitId.ToString("D"), isConfidential),
                         CodingAuditHelper.Field(
                             "weight",
@@ -257,6 +276,7 @@ public sealed class WbsNodeService(
                     return Result.Failure(CodingErrors.Unauthorized());
                 }
 
+                var beforeMetadata = new[] { node.Description, node.Objective, node.ScopeDescription, node.ProjectType, node.ExecutionStatus };
                 var beforeResponsible = node.ResponsibleUnitId;
                 var beforeTitle = node.Title;
                 var beforeWeight = node.Weight;
@@ -270,7 +290,12 @@ public sealed class WbsNodeService(
                     command.SortOrder,
                     nextClassification,
                     command.IsActive,
-                    command.ResponsibleUnitId);
+                    command.ResponsibleUnitId,
+                    command.Description,
+                    command.Objective,
+                    command.ScopeDescription,
+                    command.ProjectType,
+                    command.ExecutionStatus);
                 if (updated.IsFailure)
                 {
                     return updated;
@@ -280,6 +305,15 @@ public sealed class WbsNodeService(
                     || node.Classification == DataClassification.Confidential;
 
                 changes.Clear();
+                var nextMetadata = new[] { node.Description, node.Objective, node.ScopeDescription, node.ProjectType, node.ExecutionStatus };
+                var metadataKeys = new[] { "description", "objective", "scope_description", "project_type", "execution_status" };
+                for (var index = 0; index < metadataKeys.Length; index++)
+                {
+                    if (!string.Equals(beforeMetadata[index], nextMetadata[index], StringComparison.Ordinal))
+                    {
+                        changes.Add(CodingAuditHelper.Field(metadataKeys[index], beforeMetadata[index], nextMetadata[index], confidential));
+                    }
+                }
                 if (beforeResponsible != node.ResponsibleUnitId)
                 {
                     changes.Add(CodingAuditHelper.Field("responsible_unit_id", beforeResponsible.ToString("D"), node.ResponsibleUnitId.ToString("D"), confidential));

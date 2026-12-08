@@ -19,6 +19,11 @@ public static class CodingErrors
     public const string ParentLevelInvalidCode = "coding.parent_level_invalid";
     public const string NodeNotFoundCode = "coding.node_not_found";
     public const string ParentNodeNotFoundCode = "coding.parent_node_not_found";
+    public const string NodeDuplicateTitleCode = "coding.node_duplicate_title";
+    public static Error NodeDuplicateTitle() => new(NodeDuplicateTitleCode, "عنوان گره در محدوده والد تکراری است.");
+    public static Error NodeMetadataInvalid() => new("coding.node_metadata_invalid", "مشخصات توصیفی گره از نظر طول یا نویسه معتبر نیست.");
+    public static Error NodeQueryInvalid() => new("coding.node_query_invalid", "فیلتر، ترتیب یا محدوده صفحه معتبر نیست.");
+
     public const string NodeDuplicateCodeCode = "coding.node_duplicate_code";
     public const string NodeScopeMismatchCode = "coding.node_scope_mismatch";
     public const string NodeWeightInvalidCode = "coding.node_weight_invalid";

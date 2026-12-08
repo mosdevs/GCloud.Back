@@ -87,7 +87,13 @@ internal sealed class NpgsqlKeycloakSecurityEventInbox(string connectionString, 
             var draft = new AuditEventDraft(
                 accountId ?? LoginAuditActors.Unknown,
                 LoginAudit.UnspecifiedRole,
-                item.Type == "LOGIN_ERROR" ? AuditActions.LoginFailure : "auth.account.lockout",
+                item.Type switch
+                {
+                    "LOGIN_ERROR" => AuditActions.LoginFailure,
+                    "LOGOUT" => AuditActions.LogoutSuccess,
+                    "LOGOUT_ERROR" => AuditActions.LogoutFailure,
+                    _ => "auth.account.lockout",
+                },
                 LoginAudit.EntityType,
                 accountId,
                 SubprojectId: null,

@@ -21,6 +21,15 @@ public sealed class RoleDefinition : Entity
     [ColumnDescription("آیا نقش ستاره‌دار ماتریس است و محدوده صریح می‌خواهد")]
     public bool RequiresExplicitScope { get; private set; }
 
+    [ColumnDescription("کلان پروژه مالک نقش سفارشی؛ تهی برای نقش پایه")]
+    public Guid? OwnerProgramId { get; private set; }
+
+    [ColumnDescription("فعال بودن نقش")]
+    public bool IsActive { get; private set; } = true;
+
+    [ColumnDescription("نسخه خوش بینانه سیاست نقش")]
+    public long Version { get; private set; } = 1;
+
     [ColumnDescription("گونه‌های محدوده مجاز")]
     public IReadOnlyList<ScopeKind> AllowedScopeKinds => _allowedScopeKinds;
 
@@ -100,6 +109,23 @@ public sealed class RoleDefinition : Entity
     }
 
     public bool Allows(ScopeKind scopeKind) => _allowedScopeKinds.Contains(scopeKind);
+
+    public Result SetOwnerProgram(Guid programId)
+    {
+        if (OwnerProgramId.HasValue || programId == Guid.Empty || RoleCatalog.Defaults.Any(r => r.Code == Code))
+            return Result.Failure(new Error("identity.role_protected", "نقش حفاظت‌شده قابل تغییر نیست."));
+        OwnerProgramId = programId;
+        return Result.Success();
+    }
+
+    public void Revise(bool active)
+    {
+        IsActive = active;
+        Version = checked(Version + 1);
+    }
+
+    public override Result RenameBusinessCode(string newBusinessCode) =>
+        Result.Failure(new Error("identity.role_code_immutable", "کد پایدار نقش قابل تغییر نیست."));
 
     internal static Result ValidateScopePolicy(bool requiresExplicitScope, IReadOnlyList<ScopeKind> allowedScopeKinds)
     {

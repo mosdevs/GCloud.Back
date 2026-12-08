@@ -101,6 +101,27 @@ internal sealed class LocalAccountJwtBearerEvents : JwtBearerEvents
             return;
         }
 
+        account = account with { MfaSatisfied = MfaTokenEvidence.HasPasswordAndOtp(context.Principal) };
+        var admission = context.HttpContext.RequestServices.GetService<IIdentitySessionAdmission>();
+        if (account.Kind == AccountKindDto.Human && admission is { Enabled: true })
+        {
+            try
+            {
+                var sessionClaims = context.Principal?.FindAll("sid").ToArray() ?? [];
+                if (sessionClaims.Length != 1 || !await admission.IsActiveAsync(subject, sessionClaims[0].Value, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("session-not-active");
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (context.HttpContext.RequestAborted.IsCancellationRequested) { throw; }
+            catch (Exception)
+            {
+                context.Fail("session-unavailable");
+                return;
+            }
+        }
+
         var hints = ReadTokenRoleHints(context.Principal);
         context.HttpContext.Items[CurrentUserItems.Account] = account;
         context.HttpContext.Items[CurrentUserItems.Hints] = hints;

@@ -210,7 +210,8 @@ public sealed class RaciServiceTests
             or WellKnownRoleCodes.ContractorUser or WellKnownRoleCodes.MachineAccount;
         var subject = new AuthorizationSubject(UserId, AccountKindDto.Human, true,
             [new RoleAssignmentView(Guid.NewGuid(), Guid.NewGuid(), role, scoped,
-                scoped ? ScopeKindDto.Subproject : ScopeKindDto.Program, [scoped ? id : ProgramId], true)]);
+                scoped ? ScopeKindDto.Subproject : ScopeKindDto.Program, [scoped ? id : ProgramId], true)])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true };
         return new CodingActorContext(subject, new RlsSessionContext(UserId, scoped ? [id] : [], ceiling,
             allowedPrograms: scoped ? [] : [ProgramId]), "127.0.0.1", "trace-raci");
     }

@@ -27,10 +27,12 @@ public static class AuditServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IAuditEventStore, UnconfiguredAuditEventStore>();
+            services.AddSingleton<IAuditLogReader, UnconfiguredAuditLogReader>();
         }
         else
         {
             services.AddSingleton<IAuditEventStore>(_ => new NpgsqlAuditEventStore(connectionString));
+            services.AddSingleton<IAuditLogReader>(_ => new NpgsqlAuditLogReader(connectionString));
             services.AddSingleton<ISiemExportQueue>(_ => new NpgsqlSiemExportQueue(connectionString));
             services.AddSingleton<ISiemExportSink>(serviceProvider =>
             {

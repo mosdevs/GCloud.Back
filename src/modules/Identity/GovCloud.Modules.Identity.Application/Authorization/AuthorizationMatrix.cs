@@ -5,10 +5,10 @@ using GovCloud.Modules.Identity.Domain;
 namespace GovCloud.Modules.Identity.Application.Authorization;
 
 /// <summary>
-/// Default grants from requirements matrix §7 (plan stage 6 / P060). This table is the decision source of truth.
+/// Historical baseline from requirements matrix §7 (plan stage 6 / P060), used only by the versioned migration seed.
 /// <see cref="PermissionCatalog"/> still seeds permission definitions and the P055 workflow.approve role link
-/// (who may ever be an approver, for MFA). Those rows are not consulted here: a role can be on that list and
-/// still be denied for a module the matrix does not mark with approve (steering on plan progress, contract owner).
+/// (the historic MFA set). Runtime decisions consume the DB policy snapshot; neither this baseline nor
+/// legacy RolePermission rows provide fallback grants when the store or policy is unavailable.
 /// Starred roles (<see cref="AuthorizationGrant.RequiresExplicitScope"/>) match only an assignment scope id.
 /// An empty scope list is no data. Non-starred matrix roles match <see cref="ScopeKindDto.Program"/> only.
 /// <see cref="AuthorizationAction.Export"/> and <see cref="AuthorizationAction.ExportConfidential"/> are both unggranted.

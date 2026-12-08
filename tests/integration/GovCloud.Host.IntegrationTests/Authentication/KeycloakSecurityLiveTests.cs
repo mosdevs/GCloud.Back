@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Configurations;
+using DotNet.Testcontainers.Networks;
 using GovCloud.Modules.Identity.Application;
 using GovCloud.Modules.Identity.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -28,8 +29,11 @@ public sealed class KeycloakSecurityLiveFixture : IAsyncLifetime
     internal const string Password = "Isolated-User-Password-123!";
     private const string BootstrapPassword = "Isolated-Bootstrap-Password-123!";
     private IContainer _container = null!;
+    private IContainer _mail = null!;
+    private INetwork _network = null!;
     private byte[] _certificateHash = [];
     internal string BaseUrl { get; private set; } = string.Empty;
+    internal string MailUrl { get; private set; } = string.Empty;
 
     public async Task InitializeAsync()
     {
@@ -49,7 +53,17 @@ public sealed class KeycloakSecurityLiveFixture : IAsyncLifetime
         certificateRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, true));
         using var certificate = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(2));
         _certificateHash = certificate.GetCertHash(HashAlgorithmName.SHA256);
+        _network = new NetworkBuilder().Build();
+        await _network.CreateAsync();
+        _mail = new ContainerBuilder("ghcr.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e")
+            .WithNetwork(_network).WithNetworkAliases("isolated-mail")
+            .WithPortBinding(8025, true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/readyz")))
+            .Build();
+        await _mail.StartAsync();
+        MailUrl = $"http://{_mail.Hostname}:{_mail.GetMappedPublicPort(8025)}";
         _container = new ContainerBuilder("quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3")
+            .WithNetwork(_network)
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "isolated-admin")
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", BootstrapPassword)
             // Bound the disposable JVM; Keycloak's default heap scales to the entire Docker VM otherwise.
@@ -109,6 +123,8 @@ public sealed class KeycloakSecurityLiveFixture : IAsyncLifetime
         {
             await _container.DisposeAsync();
         }
+        if (_mail is not null) await _mail.DisposeAsync();
+        if (_network is not null) await _network.DisposeAsync();
     }
 
     internal async Task<HttpClient> AdminAsync()
@@ -284,6 +300,8 @@ public sealed class KeycloakSecurityLiveTests(KeycloakSecurityLiveFixture fixtur
             .ConfigurePrimaryHttpMessageHandler(() => fixture.CreatePinnedHandler(useCookies: false));
         services.AddHttpClient(nameof(IKeycloakSessionRevoker))
             .ConfigurePrimaryHttpMessageHandler(() => fixture.CreatePinnedHandler(useCookies: false));
+        services.AddHttpClient("KeycloakAccountLifecycle")
+            .ConfigurePrimaryHttpMessageHandler(() => fixture.CreatePinnedHandler(useCookies: false));
         await using var provider = services.BuildServiceProvider();
         var source = provider.GetRequiredService<IKeycloakSecurityEventSource>();
         var events = await source.ReadAsync(new("govcloud", started, DateTimeOffset.UtcNow.AddSeconds(1).ToUnixTimeMilliseconds(), 0), CancellationToken.None);
@@ -291,11 +309,131 @@ public sealed class KeycloakSecurityLiveTests(KeycloakSecurityLiveFixture fixtur
 
         await GrantAdminRolesAsync(admin, "manage-users");
         Assert.NotEmpty(JsonNode.Parse(await admin.GetStringAsync($"/admin/realms/govcloud/users/{userId}/sessions"))!.AsArray());
+        var accounts = provider.GetRequiredService<IIdentityProviderAccounts>();
+        var admission = provider.GetRequiredService<IIdentitySessionAdmission>();
+        var session = Assert.Single(await accounts.SessionsAsync(userId, CancellationToken.None));
+        Assert.True(await admission.IsActiveAsync(userId, session.Id, CancellationToken.None));
         await provider.GetRequiredService<IKeycloakSessionRevoker>().RevokeAllSessionsAsync(userId, CancellationToken.None);
         Assert.Empty(JsonNode.Parse(await admin.GetStringAsync($"/admin/realms/govcloud/users/{userId}/sessions"))!.AsArray());
+        Assert.False(await admission.IsActiveAsync(userId, session.Id, CancellationToken.None));
+
+        var createdSubject = await accounts.CreateDisabledAsync("cv1-" + Guid.NewGuid().ToString("N"), "cv1-" + Guid.NewGuid().ToString("N") + "@example.test", CancellationToken.None);
+        var newUser = JsonNode.Parse(await admin.GetStringAsync($"/admin/realms/govcloud/users/{createdSubject}"))!;
+        Assert.False(newUser["enabled"]!.GetValue<bool>());
+        Assert.False(await admission.IsActiveAsync(createdSubject, session.Id, CancellationToken.None));
+        Assert.Contains(newUser["requiredActions"]!.AsArray(), item => item!.GetValue<string>() == "CONFIGURE_TOTP");
+        await accounts.EnableAndRevokeAsync(createdSubject, CancellationToken.None);
+        Assert.True(JsonNode.Parse(await admin.GetStringAsync($"/admin/realms/govcloud/users/{createdSubject}"))!["enabled"]!.GetValue<bool>());
+        Assert.Empty(await accounts.SessionsAsync(createdSubject, CancellationToken.None));
     }
 
     private readonly Dictionary<HttpClient, string> _verifiers = [];
+
+    [Fact]
+    public async Task Actual_recovery_email_changes_password_and_rejects_tampered_replayed_and_expired_actions()
+    {
+        using var admin = await fixture.AdminAsync();
+        using (var configure = await admin.PutAsync("/admin/realms/govcloud", Json(new JsonObject
+        {
+            ["smtpServer"] = new JsonObject { ["host"] = "isolated-mail", ["port"] = "1025", ["from"] = "identity@example.test", ["ssl"] = "false", ["starttls"] = "false", ["auth"] = "false" },
+        }))) Assert.Equal(HttpStatusCode.NoContent, configure.StatusCode);
+        var username = "recovery-" + Guid.NewGuid().ToString("N");
+        string userId;
+        using (var create = await admin.PostAsync("/admin/realms/govcloud/users", Json(new JsonObject
+        {
+            ["username"] = username,
+            ["email"] = username + "@example.test",
+            ["emailVerified"] = true,
+            ["firstName"] = "Recovery",
+            ["lastName"] = "Test",
+            ["enabled"] = true,
+            ["credentials"] = new JsonArray(new JsonObject { ["type"] = "password", ["value"] = KeycloakSecurityLiveFixture.Password, ["temporary"] = false }),
+        })))
+        {
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+            userId = create.Headers.Location!.Segments[^1];
+        }
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIdentityModule(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Primary"] = "Host=127.0.0.1;Database=unused;Username=unused;Password=unused",
+            ["Identity:KeycloakAdmin:Enabled"] = "true",
+            ["Identity:KeycloakAdmin:BaseUrl"] = fixture.BaseUrl,
+            ["Identity:KeycloakAdmin:Realm"] = "govcloud",
+            ["Identity:KeycloakAdmin:ClientId"] = "govcloud-identity-admin",
+            ["Identity:KeycloakAdmin:ClientSecret"] = KeycloakSecurityLiveFixture.AdminSecret,
+        }).Build());
+        services.AddHttpClient("KeycloakAccountLifecycle").ConfigurePrimaryHttpMessageHandler(() => fixture.CreatePinnedHandler(false));
+        await GrantAdminRolesAsync(admin, "manage-users");
+        await using var provider = services.BuildServiceProvider();
+        using var mail = new HttpClient { BaseAddress = new Uri(fixture.MailUrl) };
+        await mail.DeleteAsync("/api/v1/messages");
+        await provider.GetRequiredService<IIdentityProviderAccounts>().SendRecoveryAsync(userId, CancellationToken.None);
+        var link = await RecoveryLinkAsync(mail, username + "@example.test");
+
+        // Alter only the signed action token; user identity and redirect remain the real isolated issuer.
+        var token = QueryValue(link.Query, "key");
+        var parts = token.Split('.');
+        var signature = parts[2].ToCharArray(); signature[0] = signature[0] == 'A' ? 'B' : 'A'; parts[2] = new string(signature);
+        var tampered = new Uri(link.OriginalString.Replace(token, string.Join('.', parts), StringComparison.Ordinal));
+        using (var browser = Browser())
+        using (var rejected = await browser.GetAsync(tampered))
+            Assert.False((await rejected.Content.ReadAsStringAsync()).Contains("password-new", StringComparison.Ordinal), "Tampered recovery action offered a credential form.");
+
+        using (var browser = Browser())
+        {
+            using var open = await FollowIssuerRedirectsAsync(browser, await browser.GetAsync(link));
+            var html = await open.Content.ReadAsStringAsync();
+            if (!html.Contains("password-new", StringComparison.Ordinal))
+            {
+                var confirmation = Form(html);
+                using var accepted = await FollowIssuerRedirectsAsync(browser, await browser.PostAsync(confirmation.Action, new FormUrlEncodedContent(confirmation.Fields)));
+                html = await accepted.Content.ReadAsStringAsync();
+            }
+            Assert.True(html.Contains("password-new", StringComparison.Ordinal), "Recovery did not reach the password change form.");
+            var form = Form(html);
+            form.Fields["password-new"] = "Recovered-Password-456!";
+            form.Fields["password-confirm"] = "Recovered-Password-456!";
+            using var changed = await FollowIssuerRedirectsAsync(browser, await browser.PostAsync(form.Action, new FormUrlEncodedContent(form.Fields)));
+            Assert.False((await changed.Content.ReadAsStringAsync()).Contains("password-new", StringComparison.Ordinal), "Password update was rejected.");
+        }
+        using (var browser = Browser())
+        using (var replayed = await browser.GetAsync(link))
+            Assert.False((await replayed.Content.ReadAsStringAsync()).Contains("password-new", StringComparison.Ordinal), "Consumed recovery action offered a credential form.");
+        using (var browser = Browser())
+        using (var oldPassword = await PasswordLoginAsync(browser, username, KeycloakSecurityLiveFixture.Password)) Assert.False(HasCode(oldPassword));
+        using (var browser = Browser())
+        using (var newPassword = await PasswordLoginAsync(browser, username, "Recovered-Password-456!")) Assert.True(HasCode(newPassword));
+
+        await mail.DeleteAsync("/api/v1/messages");
+        using (var send = await admin.PutAsync($"/admin/realms/govcloud/users/{userId}/execute-actions-email?lifespan=1", Json(new JsonArray("UPDATE_PASSWORD"))))
+            Assert.Equal(HttpStatusCode.NoContent, send.StatusCode);
+        var expiring = await RecoveryLinkAsync(mail, username + "@example.test");
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        using (var browser = Browser())
+        using (var expired = await browser.GetAsync(expiring))
+            Assert.False((await expired.Content.ReadAsStringAsync()).Contains("password-new", StringComparison.Ordinal), "Expired recovery action offered a credential form.");
+    }
+
+    private async Task<Uri> RecoveryLinkAsync(HttpClient mail, string recipient)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var messages = JsonNode.Parse(await mail.GetStringAsync("/api/v1/messages"))!["messages"]!.AsArray();
+            foreach (var message in messages)
+            {
+                var full = JsonNode.Parse(await mail.GetStringAsync("/api/v1/message/" + message!["ID"]!.GetValue<string>()))!;
+                if (!full["To"]!.ToJsonString().Contains(recipient, StringComparison.Ordinal)) continue;
+                var text = (full["Text"]?.GetValue<string>() ?? "") + " " + WebUtility.HtmlDecode(full["HTML"]?.GetValue<string>() ?? "");
+                var match = Regex.Match(text, "https://[^\\s<>\\\"]+/login-actions/action-token\\?[^\\s<>\\\"]+", RegexOptions.None, TimeSpan.FromSeconds(1));
+                Assert.True(match.Success, "Recovery email did not contain an action link.");
+                return IssuerTarget(match.Value.TrimEnd('.'));
+            }
+            await Task.Delay(250);
+        }
+        throw new InvalidOperationException("The isolated SMTP server received no recovery email.");
+    }
 
     private HttpClient Browser() => fixture.CreateClient();
 

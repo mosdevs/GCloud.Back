@@ -34,6 +34,24 @@ public sealed class IdentitySecurityRecoveryPersistenceTests(PersistencePostgres
         Assert.Single(await new NpgsqlAuditEventStore(fixture.AppConnectionString).ReadChainAsync());
     }
 
+    [Theory]
+    [InlineData("LOGOUT", AuditActions.LogoutSuccess)]
+    [InlineData("LOGOUT_ERROR", AuditActions.LogoutFailure)]
+    public async Task Logout_outcome_is_preserved_and_replays_are_deduplicated(string type, string action)
+    {
+        await fixture.ResetAuditChainAsync();
+        var now = new SystemClock().UtcNow;
+        var realm = "logout-" + Guid.NewGuid().ToString("N");
+        var inbox = Inbox(realm, now);
+        var cursor = (await inbox.GetCursorAsync(now, CancellationToken.None))!;
+        var item = Event(now) with { Type = type };
+        Assert.True(await inbox.CommitPageAsync(cursor, [item, item], CancellationToken.None));
+        var record = Assert.Single(await new NpgsqlAuditEventStore(fixture.AppConnectionString).ReadChainAsync());
+        Assert.Equal(action, record.Body.Action);
+        Assert.Contains(item.OccurredAt.ToString(), record.Body.ChangeSummaryJson, StringComparison.Ordinal);
+        Assert.Equal(1, await CountInboxAsync(realm));
+    }
+
     [Fact]
     public async Task Audit_failure_rolls_back_inbox_and_checkpoint_then_retry_imports_once()
     {

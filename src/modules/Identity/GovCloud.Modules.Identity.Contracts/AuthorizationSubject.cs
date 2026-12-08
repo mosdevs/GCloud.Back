@@ -14,6 +14,9 @@ public sealed record AuthorizationSubject(
     IReadOnlyList<RoleAssignmentView> Assignments,
     bool AuditorMissionActive = false)
 {
+    public IReadOnlyList<AuthorizationPolicyGrant>? PolicyGrants { get; init; }
+    public bool MfaSatisfied { get; init; }
+
     /// <summary>
     /// Uses the effective local assignments and mission resolved for this request.
     /// </summary>
@@ -26,6 +29,10 @@ public sealed record AuthorizationSubject(
             account.Kind,
             IsActive: true,
             account.Roles,
-            AuditorMissionActive: account.AuditorMissionActive);
+            AuditorMissionActive: account.AuditorMissionActive)
+        {
+            PolicyGrants = account.PolicyGrants,
+            MfaSatisfied = account.MfaSatisfied,
+        };
     }
 }

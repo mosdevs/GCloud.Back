@@ -9,7 +9,7 @@ public sealed class RaciRoleCatalog(IdentityDbContext db) : IRaciRoleCatalog
     public async Task<IReadOnlySet<string>> GetKnownCodesAsync(CancellationToken cancellationToken = default)
     {
         var codes = await db.RoleDefinitions
-            .Where(role => role.BusinessCode != WellKnownRoleCodes.MachineAccount
+            .Where(role => role.IsActive && role.BusinessCode != WellKnownRoleCodes.MachineAccount
                 && role.BusinessCode != WellKnownRoleCodes.SystemAdministrator
                 && role.BusinessCode != WellKnownRoleCodes.Auditor)
             .Select(role => role.BusinessCode)

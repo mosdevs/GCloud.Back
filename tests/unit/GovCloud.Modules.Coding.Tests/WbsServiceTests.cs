@@ -215,7 +215,8 @@ public sealed class WbsServiceTests
                     ScopeKindDto.Program,
                     [ProgramId],
                     GrantsDetailedDataAccess: true),
-            ]);
+            ])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true };
         return new CodingActorContext(
             subject,
             new RlsSessionContext(SysAdminId, [], DataClassification.NormalCode),
@@ -238,7 +239,8 @@ public sealed class WbsServiceTests
                     ScopeKindDto.Subproject,
                     [subprojectId],
                     GrantsDetailedDataAccess: true),
-            ]);
+            ])
+        { PolicyGrants = AuthorizationMatrix.Grants.Select(g => g.ToPolicyGrant()).ToArray(), MfaSatisfied = true };
         return new CodingActorContext(
             subject,
             new RlsSessionContext(PlannerId, [subprojectId], ceiling),
@@ -398,7 +400,8 @@ public sealed class WbsServiceTests
             Guid? subprojectId,
             Guid? parentId,
             bool includeInactive,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+        WbsNodeQuery? queryOptions = null)
         {
             var rows = _nodes
                 .Where(n => !n.IsDeleted && rlsSession.AllowedSubprojects.Contains(n.SubprojectId))
